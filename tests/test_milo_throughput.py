@@ -97,9 +97,9 @@ def test_run_sample_skips_rlimit_as_for_milo_client(monkeypatch):
 
 def test_milo_toolchain_pin_matches_pom():
     pom = (sdk_workers.ROOT / "common/milo/pom.xml").read_text()
-    assert "<milo.version>1.2.0-RC3</milo.version>" in pom
+    assert "<milo.version>1.2.0-RC4</milo.version>" in pom
     assert "<artifactId>milo-sdk-client</artifactId>" in pom
-    assert sdk_workers.PINS["milo"]["sdk"].endswith("1.2.0-RC3")
+    assert sdk_workers.PINS["milo"]["sdk"].endswith("1.2.0-RC4")
 
 
 def test_self_signed_certificate_sets_key_cert_sign(tmp_path):
