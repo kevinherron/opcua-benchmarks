@@ -219,16 +219,21 @@ public final class BenchmarkClient {
 
       if (options.arraySize > 1) {
         NodeId nodeId = new NodeId(1, uint(options.arrayNodeId()));
-        Integer[] payload = new Integer[options.arraySize];
-        for (int i = 0; i < options.arraySize; i++) {
-          payload[i] = i % 1000;
-        }
-        this.reads = new ReadValueId[] {new ReadValueId(nodeId, AttributeId.Value.uid(), null, null)};
-        this.writes =
-            new WriteValue[] {
-              new WriteValue(nodeId, AttributeId.Value.uid(), null, DataValue.valueOnly(new Variant(payload)))
-            };
         this.scalarWriteValues = new int[0];
+        if (options.operation.equals("read")) {
+          this.reads = new ReadValueId[] {new ReadValueId(nodeId, AttributeId.Value.uid(), null, null)};
+          this.writes = new WriteValue[0];
+        } else {
+          this.reads = new ReadValueId[0];
+          Integer[] payload = new Integer[options.arraySize];
+          for (int i = 0; i < options.arraySize; i++) {
+            payload[i] = i % 1000;
+          }
+          this.writes =
+              new WriteValue[] {
+                new WriteValue(nodeId, AttributeId.Value.uid(), null, DataValue.valueOnly(new Variant(payload)))
+              };
+        }
       } else {
         this.reads = new ReadValueId[BenchmarkServer.NODE_COUNT];
         this.writes = new WriteValue[BenchmarkServer.NODE_COUNT];

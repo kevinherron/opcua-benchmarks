@@ -16,6 +16,7 @@
 
 """Milo throughput client wiring, pair validation, and JVM memory-limit handling."""
 
+from contextlib import contextmanager
 import io
 import json
 import os
@@ -162,30 +163,60 @@ def test_self_signed_certificate_sets_key_cert_sign(tmp_path):
     assert usage.key_cert_sign is True
 
 
-@pytest.mark.skipif(os.environ.get("BENCH_MILO_LIVE") != "1", reason="requires python -m bench.build --milo")
-def test_milo_scalar_read_checksum_includes_warmup():
+milo_live = pytest.mark.skipif(os.environ.get("BENCH_MILO_LIVE") != "1", reason="requires python -m bench.build --milo")
+
+
+@contextmanager
+def _live_server(command, env):
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
-    env = sdk_workers.environment("milo")
     server = subprocess.Popen(
-        sdk_workers.command("milo") + ["--port", str(port)],
+        command + ["--port", str(port)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
     )
     try:
-        read_until(server, SERVER_READY, "Milo server", timeout_seconds=30)
+        read_until(server, SERVER_READY, "benchmark server", timeout_seconds=30)
+        yield f"opc.tcp://127.0.0.1:{port}"
+    finally:
+        teardown_server(server)
+
+
+@milo_live
+def test_milo_scalar_read_checksum_includes_warmup():
+    env = sdk_workers.environment("milo")
+    with _live_server(sdk_workers.command("milo"), env) as endpoint:
         cursor = NodeCursor(seed=1)
         warmup = sum(cursor.next() for _ in range(10))
         measured = sum(cursor.next() for _ in range(100))
         for mode in ("sync", "async"):
             result = subprocess.run(
                 sdk_workers.client_command("milo") + [
-                    "--endpoint", f"opc.tcp://127.0.0.1:{port}", "--worker", mode,
+                    "--endpoint", endpoint, "--worker", mode,
                     "--seed", "1", "--warmup", "10", "--iterations", "100", "--max-outstanding", "8",
                 ],
                 input="\n", text=True, capture_output=True, check=True, timeout=30, env=env,
             )
             sample = run.parse_worker_result(result.stdout, "Milo client")
             assert int(sample["checksum"]) == warmup ^ (warmup + measured), mode
-    finally:
-        teardown_server(server)
+
+
+@milo_live
+def test_milo_4k_read_fits_minimum_client_heap():
+    # A retained write payload alongside the decoded 4K read exhausts this heap.
+    size = run.resolve_array_size("4k")
+    env = sdk_workers.environment("milo")
+    server = sdk_workers.command("milo") + ["--array-sizes", str(size)]
+    client = sdk_workers.client_command("milo", memory_bytes=256 * 1024**2)
+    assert "-Xmx256m" in client
+    with _live_server(server, env) as endpoint:
+        result = subprocess.run(
+            client + [
+                "--endpoint", endpoint, "--operation", "read", "--worker", "sync",
+                "--array-sizes", str(size), "--array-size", str(size), "--warmup", "1", "--iterations", "1",
+            ],
+            input="\n", text=True, capture_output=True, check=True, timeout=30, env=env,
+        )
+        sample = run.parse_worker_result(result.stdout, "Milo client")
+        assert sample["values_per_operation"] == size
+        assert int(sample["checksum"]) == size ^ (2 * size)
