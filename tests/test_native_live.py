@@ -33,6 +33,10 @@ from common.workers import read_until, teardown_server, wait_for_server
 from subscription import run as subscription
 
 pytestmark = pytest.mark.skipif(os.environ.get("BENCH_NATIVE_LIVE") != "1", reason="opt-in native loopback checks")
+dotnet_server = pytest.param(
+    "ua-dotnet",
+    marks=pytest.mark.skipif(os.environ.get("BENCH_DOTNET_LIVE") != "1", reason="requires bench.build --dotnet"),
+)
 
 
 def test_subscription_sdk_clocks_match_recorder(tmp_path):
@@ -106,11 +110,12 @@ def test_native_server_limits():
         teardown_server(server)
 
 
-def test_native_server_capacity():
+@pytest.mark.parametrize("implementation", ["open62541", dotnet_server])
+def test_native_server_capacity(implementation):
     from server_capacity import run
 
     deadline = time.monotonic() + 30
-    with run.running_server("open62541", deadline) as server:
+    with run.running_server(implementation, deadline) as server:
         result = run.measure(
             dict(clients=2, outstanding=8), dict(duration_ms=250, warmup_ms=100, timeout_ms=500, grace_ms=500), server, deadline
         )
@@ -120,12 +125,13 @@ def test_native_server_capacity():
 
 
 @pytest.mark.parametrize("side", ["server", "client"])
-def test_native_subscriptions(side):
+@pytest.mark.parametrize("implementation", ["open62541", dotnet_server])
+def test_native_subscriptions(side, implementation):
     _, duration = subscription.measurement_window(1, 100)
     result = asyncio.run(
         subscription.measure(
             dict(
-                implementation="open62541",
+                implementation=implementation,
                 measurement=side,
                 items=4,
                 sampling_ms=1,
@@ -136,5 +142,6 @@ def test_native_subscriptions(side):
         )
     )
     assert result["summary"]["observed_min"] > 0
-    assert result["server"]["sdk_clock"] == "CLOCK_MONOTONIC"
+    clock = "sdk_clock" if implementation == "open62541" else "clock"
+    assert result["server"][clock] == "CLOCK_MONOTONIC"
     assert result["setup"]["sdk_clock"] == "CLOCK_MONOTONIC"

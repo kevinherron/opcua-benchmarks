@@ -1,14 +1,17 @@
 # .NET workers
 
 From the repository root, run `python -m bench.build --dotnet`.
-The bootstrap supports Linux x64/arm64 and installs SDK 10.0.401 and runtime
-10.0.12 locally. OPC Foundation UA-.NETStandard 2.0.1 comes from the official
+The bootstrap supports Linux x64/arm64 and installs SDK 10.0.405 and runtime
+10.0.16 locally. OPC Foundation UA-.NETStandard 2.0.4 comes from the official
 nuget.org packages. SDK archives and package versions are pinned in
 `toolchain.json`, `Directory.Packages.props`, and `locks/` (with content
 hashes); restores run in locked mode and builds use Release configuration.
-Server address spaces use `AsyncCustomNodeManager`.
+Both the benchmark and subscription servers register `AsyncCustomNodeManager`
+instances through the SDK's asynchronous factory interface.
 
-The SDK, NuGet cache, and CLI state stay under ignored `deps/` directories.
+Each SDK version installs under `deps/dotnet/<version>/` so existing checkouts
+can upgrade by rerunning the build. The NuGet cache and CLI state stay under
+ignored `deps/` directories.
 Linux requires the usual .NET native libraries, including OpenSSL, ICU, zlib,
 libstdc++, and Kerberos. Sampling never restores packages or downloads tools.
 
@@ -37,5 +40,9 @@ The effective limit is recorded in both `ua_dotnet.throughput_capacity` and
 unrecorded queue policy for existing .NET samples. The `server_limits` profile
 keeps the SDK default; throughput results describe the configured server.
 
-The contract and clock test helper builds separately from the SDK workers:
-`deps/dotnet/dotnet build tests/dotnet/Benchmark.Tests.csproj -c Release -o tests/dotnet/build`.
+After building the workers, run
+`BENCH_NATIVE_LIVE=1 BENCH_DOTNET_LIVE=1 python -m pytest tests/test_native_live.py`
+to exercise both .NET servers with the native clients on Linux.
+
+Build the contract and clock test helper separately with
+`deps/dotnet/10.0.405/dotnet build tests/dotnet/Benchmark.Tests.csproj -c Release -o tests/dotnet/build`.

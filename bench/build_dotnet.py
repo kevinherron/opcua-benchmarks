@@ -68,6 +68,7 @@ def install_sdk() -> None:
         )
         if workers.DOTNET.parent.exists():
             raise RuntimeError(f"Incomplete SDK installation at {workers.DOTNET.parent}; remove it before retrying")
+        workers.DOTNET.parent.parent.mkdir(parents=True, exist_ok=True)
         unpacked.rename(workers.DOTNET.parent)
 
 

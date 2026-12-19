@@ -20,8 +20,24 @@ using Opc.Ua.Server;
 
 namespace Benchmark.Server;
 
-public sealed class BenchmarkServer(WorkerOptions options) : StandardServer(Security.Telemetry)
+internal sealed class BenchmarkNodeManagerFactory(
+    Func<IServerInternal, ApplicationConfiguration, IAsyncNodeManager> create) : IAsyncNodeManagerFactory
 {
-    protected override IMasterNodeManager CreateMasterNodeManager(IServerInternal server, ApplicationConfiguration configuration)
-        => new MasterNodeManager(server, configuration, null, new BenchmarkNodeManager(server, configuration, options.ArraySizes));
+    public ArrayOf<string> NamespacesUris => [Contract.Namespace];
+
+    public ValueTask<IAsyncNodeManager> CreateAsync(IServerInternal server, ApplicationConfiguration configuration,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(create(server, configuration));
+    }
+}
+
+public sealed class BenchmarkServer : StandardServer
+{
+    public BenchmarkServer(WorkerOptions options) : base(Security.Telemetry)
+    {
+        AddNodeManager(new BenchmarkNodeManagerFactory(
+            (server, config) => new BenchmarkNodeManager(server, config, options.ArraySizes)));
+    }
 }

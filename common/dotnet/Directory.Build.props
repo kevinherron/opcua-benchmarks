@@ -24,7 +24,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Deterministic>true</Deterministic>
     <RollForward>Disable</RollForward>
-    <RuntimeFrameworkVersion>10.0.12</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
     <!-- Avoids the low-CPU stalls seen with workstation GC under deep request pipelines. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
