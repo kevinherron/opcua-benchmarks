@@ -38,7 +38,16 @@ from common.contract import (
 from common.servers._shared import parse_server_args
 
 
-def main() -> int:
+def scalar_reader(index):
+    value = o6.Int32(index)
+
+    def read(node, *, range, session, includeSourceTimestamp):
+        return o6.StatusCode.GOOD, value
+
+    return read
+
+
+def main(*, python_read_callback=False) -> int:
     args = parse_server_args()
 
     security_options = {}
@@ -57,13 +66,15 @@ def main() -> int:
         # assignment. Restore the identity before endpoints are advertised.
         server.config.applicationUri = "urn:o6:benchmark:server"
     for index in range(NODE_COUNT):
-        server.addVariable(
+        variable = server.addVariable(
             f"BenchmarkValue{index}",
             server.objectsNode,
-            o6.Int32(index),
+            o6.Int32(-1 if python_read_callback else index),
             nodeId=f"ns=1;i={FIRST_NODE_ID + index}",
             writable=True,
         )
+        if python_read_callback:
+            server.implement(variable, read=scalar_reader(index))
     if args.array_sizes:
         # Lazy: numpy reserves ~700 MB on import, and a server with no
         # arrays should not pay for it (see common/oom.py).

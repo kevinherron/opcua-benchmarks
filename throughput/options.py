@@ -44,6 +44,7 @@ _FULL_IMPLEMENTATIONS: tuple[str, ...] = ("open62541", "o6-python", "asyncua", "
 _SERVER_ONLY_IMPLEMENTATIONS: tuple[str, ...] = ("s2opc", "gopcua", "node-opcua-fronts", "async-opcua")
 _ALL_PAIRS = (
     _DEFAULT_PAIRS
+    | {("open62541", "o6-python-callback")}
     | frozenset(
         (client, server)
         for client in _FULL_IMPLEMENTATIONS
@@ -81,7 +82,7 @@ OPTIONS: dict[str, ConfigOption] = {
             "element is the client implementation, the second the server. "
             "Implementations: open62541, o6-python, asyncua, ua-dotnet, node-opcua and milo (opt-in), plus the "
             "server-only s2opc, gopcua, node-opcua-fronts and async-opcua (opt-in, as the second element). "
-            "The supported choices are the "
+            "Use open62541:o6-python-callback for scalar reads through a Python getter. The supported choices are the "
             "whole matrix; defaults retain the seven C/Python pairs. A 'client:server' "
             "combination that is not listed here is not part of the comparison."
         ),
