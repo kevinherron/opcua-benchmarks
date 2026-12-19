@@ -28,6 +28,7 @@ from unittest.mock import Mock
 import pytest
 
 from common import sdk_workers
+from common.certificates import certificate_material, secure_arguments
 from common.contract import NodeCursor, SERVER_READY, configure_client
 from common.workers import read_until, teardown_server
 from throughput import options, run
@@ -150,17 +151,14 @@ def test_milo_toolchain_pin_matches_pom():
     assert sdk_workers.PINS["milo"]["sdk"].endswith("1.2.0-RC4")
 
 
-def test_self_signed_certificate_sets_key_cert_sign(tmp_path):
+def test_self_signed_application_certificates_set_key_cert_sign_without_ca(tmp_path):
     from cryptography import x509
 
-    from common.certificates import create_certificate
-
-    key_path = tmp_path / "client-key.der"
-    cert_path = tmp_path / "client-cert.der"
-    create_certificate("urn:o6:benchmark:client", "o6 benchmark client", key_path, cert_path)
-    cert = x509.load_der_x509_certificate(cert_path.read_bytes())
-    usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
-    assert usage.key_cert_sign is True
+    material = certificate_material(tmp_path)
+    for role in ("client", "server"):
+        cert = x509.load_der_x509_certificate(Path(material[f"{role}_cert"]).read_bytes())
+        assert cert.extensions.get_extension_for_class(x509.KeyUsage).value.key_cert_sign is True
+        assert cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca is False
 
 
 milo_live = pytest.mark.skipif(os.environ.get("BENCH_MILO_LIVE") != "1", reason="requires python -m bench.build --milo")
@@ -183,15 +181,24 @@ def _live_server(command, env):
 
 
 @milo_live
-def test_milo_scalar_read_checksum_includes_warmup():
+@pytest.mark.parametrize(
+    "server_name,policy",
+    [("milo", "None"), ("milo", "Basic256Sha256"), ("o6-python-callback", "Basic256Sha256")],
+)
+def test_milo_scalar_read_checksum_includes_warmup(tmp_path, server_name, policy):
+    material = certificate_material(tmp_path) if policy != "None" else None
+    server_secure = secure_arguments("server", material, policy) if material else []
+    client_secure = secure_arguments("client", material, policy) if material else []
+    server = run.server_command(server_name, Path("unused"), server_secure, policy, ())
+    client = run.client_command("milo", Path("unused"), client_secure)
     env = sdk_workers.environment("milo")
-    with _live_server(sdk_workers.command("milo"), env) as endpoint:
+    with _live_server(server, env if server_name == "milo" else None) as endpoint:
         cursor = NodeCursor(seed=1)
         warmup = sum(cursor.next() for _ in range(10))
         measured = sum(cursor.next() for _ in range(100))
         for mode in ("sync", "async"):
             result = subprocess.run(
-                sdk_workers.client_command("milo") + [
+                client + [
                     "--endpoint", endpoint, "--worker", mode,
                     "--seed", "1", "--warmup", "10", "--iterations", "100", "--max-outstanding", "8",
                 ],
