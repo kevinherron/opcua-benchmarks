@@ -55,28 +55,73 @@ def pin_to_cpus(cpu_ids: Iterable[int], *, strict: bool = False) -> Callable[[],
     return pin
 
 
-def partition_cpus(total: int, *, single_core: bool = False) -> tuple[set[int], set[int]]:
-    """Split CPUs equally, or reserve one allowed server CPU and exclude its SMT siblings from clients."""
+_CPU_SYSFS = Path("/sys/devices/system/cpu")
+
+
+def _parse_cpu_list(text: str) -> set[int]:
+    """Parse a kernel CPU list such as ``0,8`` or ``0-1,8-9``."""
+    cpus: set[int] = set()
+    for group in text.strip().split(","):
+        first, separator, last = group.partition("-")
+        cpus.update(range(int(first), int(last) + 1) if separator else (int(first),))
+    return cpus
+
+
+def _core_groups(allowed: set[int], sysfs: Path = _CPU_SYSFS) -> list[frozenset[int]] | None:
+    """Group the allowed CPUs by physical core, or ``None`` when the topology is unreadable."""
+    groups: dict[frozenset[int], None] = {}
+    for cpu in sorted(allowed):
+        try:
+            siblings = _parse_cpu_list((sysfs / f"cpu{cpu}" / "topology" / "thread_siblings_list").read_text())
+        except (OSError, ValueError):
+            return None
+        if cpu not in siblings:
+            return None
+        groups[frozenset(siblings & allowed)] = None
+    # Inconsistent sibling lists can otherwise assign the same CPU to both sides.
+    if sum(map(len, groups)) != len(allowed):
+        return None
+    return sorted(groups, key=min)
+
+
+def partition_cpus(total: int, *, single_core: bool = False, sysfs: Path = _CPU_SYSFS) -> tuple[set[int], set[int]]:
+    """Split the CPUs between server and clients by physical core.
+
+    The server gets ``ceil(cores / 2)`` whole cores (every SMT sibling) and the clients the
+    remaining whole cores, so the two never share a core whatever the CPU numbering. Without
+    readable topology files, split only the allowed logical CPUs in numeric order.
+    A known single physical core cannot provide separate server and client cores.
+    With ``single_core`` the server gets one allowed CPU and the clients exclude its siblings.
+    """
     if single_core:
         if not hasattr(os, "sched_getaffinity"):
             raise RuntimeError("Single-core CPU allocation requires Linux CPU affinity support")
         allowed = set(os.sched_getaffinity(0))
         server_cpu = min(allowed)
-        topology = Path(f"/sys/devices/system/cpu/cpu{server_cpu}/topology/thread_siblings_list")
-        siblings = set()
-        for group in topology.read_text().strip().split(","):
-            first, separator, last = group.partition("-")
-            siblings.update(range(int(first), int(last) + 1) if separator else (int(first),))
+        topology = sysfs / f"cpu{server_cpu}" / "topology" / "thread_siblings_list"
+        siblings = _parse_cpu_list(topology.read_text())
         clients = allowed - siblings - {server_cpu}
         if not clients:
             raise RuntimeError("Single-core CPU allocation requires at least two available physical cores")
         return {server_cpu}, clients
     if total <= 0:
         return set(), set()
-    server_count = (total + 1) // 2
-    server_cpus = set(range(server_count))
-    client_cpus = set(range(server_count, total))
-    return server_cpus, client_cpus
+    if hasattr(os, "sched_getaffinity"):
+        allowed = set(os.sched_getaffinity(0))
+        cores = _core_groups(allowed, sysfs)
+    else:
+        allowed = set(range(total))
+        cores = None
+    if cores is None:
+        if len(allowed) < 2:
+            raise RuntimeError("Split CPU allocation requires at least two allowed CPUs")
+        cpus = sorted(allowed)
+        middle = (len(cpus) + 1) // 2
+        return set(cpus[:middle]), set(cpus[middle:])
+    if len(cores) < 2:
+        raise RuntimeError("Split CPU allocation requires at least two available physical cores")
+    middle = (len(cores) + 1) // 2
+    return set().union(*cores[:middle]), set().union(*cores[middle:])
 
 
 def compose_preexec(*fns: Callable[[], None] | None) -> Callable[[], None] | None:

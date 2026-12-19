@@ -115,7 +115,8 @@ OPTIONS: dict[str, ConfigOption] = {
         default="split",
         coerce=uniform(one_of("split", "singlecore")),
         help=(
-            "'split' divides logical CPUs between server and clients. 'singlecore' pins the server to one "
+            "'split' divides allowed physical cores between server and clients (at least two required), "
+            "falling back to allowed logical CPUs if topology is unavailable. 'singlecore' pins the server to one "
             "allowed CPU and clients to other physical cores (Linux, at least two physical cores required)."
         ),
     ),

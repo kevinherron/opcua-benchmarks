@@ -23,8 +23,14 @@ At least seven samples are retained per cell. Each sampling invocation that
 adds measurements discards its first new sample. `--amend` tops up stored
 samples; `--skip-failed` leaves failed configurations alone.
 
-Clients and servers use separate CPU sets where available. Workers receive
-OOM priority so excessive load preferentially terminates benchmark processes.
+On Linux, clients and servers use separate physical cores within the allowed CPU
+set. If topology is unavailable, the allowed logical CPUs are split by number.
+Sampling requires at least two cores when topology is known, or two logical CPUs
+otherwise. Use a new run name if the recorded CPU sets differ or are missing
+from an older run.
+
+Workers receive OOM priority so excessive load preferentially terminates
+benchmark processes.
 Latency histograms and error counts accompany throughput; high request rates
 with errors should not be treated as usable capacity.
 

@@ -388,6 +388,15 @@ def server_command(implementation: str, c_server: Path) -> list[str]:
     raise ValueError(f"unknown server implementation: {implementation!r}")
 
 
+def prepare_cpu_affinity(store: BenchDB, *, amend: bool) -> None:
+    """Choose one placement for the entire sweep, including any retained samples."""
+    server, clients = partition_cpus(os.cpu_count() or 1)
+    placement = {"server": sorted(server), "clients": sorted(clients)}
+    if amend and store.results and store.stored_metadata.get("cpu_affinity") != placement:
+        raise RuntimeError("Existing samples have different or unrecorded CPU affinity. Start a new named run.")
+    store.metadata["cpu_affinity"] = placement
+
+
 def run_one_implementation(
     implementation: str,
     uniform: dict,
@@ -424,17 +433,13 @@ def run_one_implementation(
     clients_ladder = ladder(uniform["min_clients"], uniform["max_clients"])
     outstanding_ladder = ladder(uniform["min_outstanding"], uniform["max_outstanding"])
 
-    # CPU-set pinning: server on one half of the machine's
-    # logical CPUs, clients on the other, so neither party ever preempts
-    # the other. ``pin_to_cpus`` returns ``None`` on macOS/Windows and
-    # the worker falls through to the unpinned ``child_limits`` path.
-    server_cpus, client_cpus = partition_cpus(os.cpu_count() or 1)
+    affinity = store.metadata["cpu_affinity"]
     server_preexec = compose_preexec(
-        pin_to_cpus(server_cpus),
+        pin_to_cpus(affinity["server"]),
         child_limits(0, SERVER_OOM_SCORE_ADJ),
     )
     client_preexec = compose_preexec(
-        pin_to_cpus(client_cpus),
+        pin_to_cpus(affinity["clients"]),
         child_limits(0, CLIENT_OOM_SCORE_ADJ),
     )
 
@@ -839,6 +844,12 @@ def cmd_sample(args: argparse.Namespace) -> int:
             "against it rather than against the one it names.",
             file=sys.stderr,
         )
+        return 1
+
+    try:
+        prepare_cpu_affinity(store, amend=bool(getattr(args, "amend", False)))
+    except (OSError, RuntimeError) as error:
+        print(f"CPU allocation failed: {error}", file=sys.stderr)
         return 1
 
     implementations = varying.get("implementation") or list(IMPLEMENTATIONS[:3])
