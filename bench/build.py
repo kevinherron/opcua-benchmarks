@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -65,7 +66,17 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         ("node-opcua-fronts", "node-opcua with CPU-1 front threads (needs --node)"),
     ):
         parser.add_argument(f"--{name}", action="store_true", help=f"also build the optional {label} workers")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--s2opc-commit", metavar="SHA",
+        help="build the s2opc workers from a full upstream commit SHA instead of the pinned release",
+    )
+    args = parser.parse_args(argv)
+    if args.s2opc_commit is not None:
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", args.s2opc_commit):
+            parser.error("--s2opc-commit requires a full 40-digit hexadecimal commit SHA")
+        args.s2opc_commit = args.s2opc_commit.lower()
+        args.s2opc = True
+    return args
 
 
 def run_commands(
@@ -165,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     if sdks:
         from bench.build_sdks import build as build_sdks
 
-        results.extend(build_sdks(sdks, verbose=args.verbose, force=args.rebuild))
+        results.extend(build_sdks(sdks, verbose=args.verbose, force=args.rebuild, s2opc_commit=args.s2opc_commit))
     if all(results):
         print("All binaries up to date.")
         return 0
