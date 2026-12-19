@@ -473,7 +473,7 @@ public final class BenchmarkClient {
       client = connectClient(options);
       Workload workload = new Workload(client, options);
 
-      long checksum = workload.run(options.warmup);
+      long warmupChecksum = workload.run(options.warmup);
 
       System.out.println("O6_BENCHMARK_READY");
       System.out.flush();
@@ -485,9 +485,11 @@ public final class BenchmarkClient {
 
       // HotSpot on Linux uses CLOCK_MONOTONIC for System.nanoTime().
       long start = System.nanoTime();
-      checksum ^= workload.run(options.iterations);
+      long measuredChecksum = workload.run(options.iterations);
       long end = System.nanoTime();
 
+      // The reference worker XORs its cumulative checksum at the two phase boundaries.
+      long checksum = warmupChecksum ^ (warmupChecksum + measuredChecksum);
       long valuesPerOperation = (long) options.batchSize * options.arraySize;
       System.out.printf(
           "{\"benchmark\":\"%s/%s\",\"implementation\":\"milo\",\"operations\":%d,"

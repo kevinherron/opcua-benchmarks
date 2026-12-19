@@ -18,12 +18,17 @@
 
 import io
 import json
+import os
 from pathlib import Path
+import socket
+import subprocess
 from unittest.mock import Mock
 
 import pytest
 
 from common import sdk_workers
+from common.contract import NodeCursor, SERVER_READY
+from common.workers import read_until, teardown_server
 from throughput import options, run
 
 
@@ -45,6 +50,14 @@ from throughput import options, run
 )
 def test_milo_pairs_are_accepted_in_throughput_options(pair):
     assert options.OPTIONS["pair"].coerce(json.dumps([pair])) == [pair]
+
+
+def test_python_callback_stays_opt_in_and_open62541_only():
+    pair = "open62541:o6-python-callback"
+    assert pair not in options.OPTIONS["pair"].default
+    assert options.OPTIONS["pair"].coerce(json.dumps([pair])) == [pair]
+    with pytest.raises(ValueError):
+        options.OPTIONS["pair"].coerce(json.dumps(["milo:o6-python-callback"]))
 
 
 @pytest.mark.parametrize("pair", ["s2opc:milo", "gopcua:milo", "async-opcua:milo", "o6-python:asyncua"])
@@ -114,3 +127,31 @@ def test_self_signed_certificate_sets_key_cert_sign(tmp_path):
     usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
     assert usage.key_cert_sign is True
 
+
+@pytest.mark.skipif(os.environ.get("BENCH_MILO_LIVE") != "1", reason="requires python -m bench.build --milo")
+def test_milo_scalar_read_checksum_includes_warmup():
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    env = sdk_workers.environment("milo")
+    server = subprocess.Popen(
+        sdk_workers.command("milo") + ["--port", str(port)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
+    )
+    try:
+        read_until(server, SERVER_READY, "Milo server", timeout_seconds=30)
+        cursor = NodeCursor(seed=1)
+        warmup = sum(cursor.next() for _ in range(10))
+        measured = sum(cursor.next() for _ in range(100))
+        for mode in ("sync", "async"):
+            result = subprocess.run(
+                sdk_workers.client_command("milo") + [
+                    "--endpoint", f"opc.tcp://127.0.0.1:{port}", "--worker", mode,
+                    "--seed", "1", "--warmup", "10", "--iterations", "100", "--max-outstanding", "8",
+                ],
+                input="\n", text=True, capture_output=True, check=True, timeout=30, env=env,
+            )
+            sample = run.parse_worker_result(result.stdout, "Milo client")
+            assert int(sample["checksum"]) == warmup ^ (warmup + measured), mode
+    finally:
+        teardown_server(server)
