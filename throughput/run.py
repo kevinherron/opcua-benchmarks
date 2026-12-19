@@ -92,7 +92,7 @@ O6_SERVER = SERVERS_DIR / "o6_server.py"
 ASYNCUA_CLIENT = BENCH_DIR / "asyncua" / "client.py"
 ASYNCUA_SERVER = SERVERS_DIR / "asyncua_server.py"
 
-IMPLEMENTATIONS: tuple[str, ...] = ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua") + sdk_workers.NAMES
+IMPLEMENTATIONS: tuple[str, ...] = ("open62541", "o6-python", "o6-python-callback", "asyncua", "ua-dotnet", "node-opcua") + sdk_workers.NAMES
 ALL_PAIRS = _ALL_PAIRS
 SECURITY_POLICIES: tuple[str, ...] = ("None", "Basic256Sha256")
 PAIR_STRINGS: tuple[str, ...] = tuple(sorted(f"{client}:{server}" for client, server in ALL_PAIRS))
@@ -812,6 +812,8 @@ def server_command(
     if implementation == "open62541":
         policy = ["--security", security] if secure else []
         return [str(c_server)] + policy + arrays
+    if implementation == "o6-python-callback":
+        return [sys.executable, str(SERVERS_DIR / "o6_callback_server.py")] + secure
     if implementation == "o6-python":
         return [sys.executable, str(O6_SERVER)] + secure + arrays
     if implementation == "asyncua":
@@ -912,6 +914,11 @@ def cmd_sample(args: argparse.Namespace) -> int:
         return 1
     store = BenchDB(args.database, suite=SUITE_NAME)
     uniform, varying = store.get_config(SUITE_NAME)
+    if "open62541:o6-python-callback" in varying.get("pair", []) and (
+        set(varying["operation"]) != {"read"} or set(varying["payload"]) != {"scalar"}
+    ):
+        print("o6-python-callback requires operation read and payload scalar", file=sys.stderr)
+        return 1
     if not uniform and not varying:
         print(
             f"{args.database} has no configured options for suite {SUITE_NAME!r}. "

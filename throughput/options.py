@@ -40,7 +40,7 @@ _DEFAULT_PAIRS: frozenset[tuple[str, str]] = frozenset(
         ("asyncua", "asyncua"),
     }
 )
-_ALL_PAIRS = _DEFAULT_PAIRS | frozenset(
+_ALL_PAIRS = _DEFAULT_PAIRS | {("open62541", "o6-python-callback")} | frozenset(
     (client, server)
     for client in ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua")
     for server in ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua")
@@ -75,7 +75,7 @@ OPTIONS: dict[str, ConfigOption] = {
             "element is the client implementation, the second the server. "
             "Implementations: open62541, o6-python, asyncua, ua-dotnet and node-opcua (opt-in), plus the "
             "server-only milo, s2opc, gopcua, node-opcua-fronts and async-opcua (opt-in, as the second element). "
-            "The supported choices are the "
+            "Use open62541:o6-python-callback for scalar reads through a Python getter. The supported choices are the "
             "whole matrix; defaults retain the seven C/Python pairs. A 'client:server' "
             "combination that is not listed here is not part of the comparison."
         ),
