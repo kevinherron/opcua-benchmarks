@@ -27,7 +27,7 @@ from unittest.mock import Mock
 import pytest
 
 from common import sdk_workers
-from common.contract import NodeCursor, SERVER_READY
+from common.contract import NodeCursor, SERVER_READY, configure_client
 from common.workers import read_until, teardown_server
 from throughput import options, run
 
@@ -52,15 +52,49 @@ def test_milo_pairs_are_accepted_in_throughput_options(pair):
     assert options.OPTIONS["pair"].coerce(json.dumps([pair])) == [pair]
 
 
-def test_python_callback_stays_opt_in_and_open62541_only():
-    pair = "open62541:o6-python-callback"
+@pytest.mark.parametrize("client", ["open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua", "milo"])
+def test_python_callback_is_opt_in_for_every_client(client):
+    pair = f"{client}:o6-python-callback"
     assert pair not in options.OPTIONS["pair"].default
     assert options.OPTIONS["pair"].coerce(json.dumps([pair])) == [pair]
-    with pytest.raises(ValueError):
-        options.OPTIONS["pair"].coerce(json.dumps(["milo:o6-python-callback"]))
+    assert run.pair_to_tuple(pair) == (client, "o6-python-callback")
 
 
-@pytest.mark.parametrize("pair", ["s2opc:milo", "gopcua:milo", "async-opcua:milo", "o6-python:asyncua"])
+def test_o6_async_client_respects_the_requested_depth():
+    client = Mock(config=object())  # o6 2.0.1 has no configurable native limit.
+    configure_client(client, 32)
+    with pytest.raises(RuntimeError, match="max_outstanding"):
+        configure_client(client, 33)
+
+    client.config = Mock(maxAsyncServiceCalls=32)
+    configure_client(client, 64)
+    assert client.config.maxAsyncServiceCalls == 64
+
+
+@pytest.mark.parametrize(
+    "operations,payloads",
+    [
+        (["write"], ["scalar"]),
+        (["read", "write"], ["scalar"]),
+        (["read"], ["batch:10"]),
+        (["read"], ["scalar", "array:100"]),
+    ],
+)
+def test_callback_rejects_non_scalar_read_matrices(monkeypatch, capsys, operations, payloads):
+    store = Mock()
+    store.get_config.return_value = {}, {
+        "pair": ["open62541:open62541", "milo:o6-python-callback"],
+        "operation": operations,
+        "payload": payloads,
+    }
+    monkeypatch.setattr(run, "BenchDB", Mock(return_value=store))
+    assert run.cmd_sample(Mock(database="unused")) == 1
+    assert "o6-python-callback requires operation read and payload scalar" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "pair", ["s2opc:milo", "gopcua:milo", "async-opcua:milo", "o6-python-callback:milo", "o6-python:asyncua"]
+)
 def test_server_only_clients_and_excluded_pairs_remain_rejected(pair):
     with pytest.raises(ValueError):
         options.OPTIONS["pair"].coerce(json.dumps([pair]))

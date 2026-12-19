@@ -26,7 +26,7 @@ The report answers four questions, one chart each, all scoped by one shared
 control row:
 
 1. Who is fastest?              ranking bar
-2. Client cost or server cost?  5x5 heatmap over the pairing matrix
+2. Client cost or server cost?  heatmap over the pairing matrix
 3. Does it hold under load?     throughput vs. concurrent clients
 4. What does a feature cost?    ratio bars (encryption / pipelining / vs. C)
 
@@ -57,7 +57,9 @@ PLOTLY_CDN = "https://cdn.plot.ly/plotly-3.0.1.min.js"
 
 # Implementations ordered best-known-first; this fixes the heatmap axes and the
 # categorical color slots, so a pair keeps its hue no matter what is filtered.
-IMPLEMENTATION_ORDER: tuple[str, ...] = ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua") + SDK_NAMES
+IMPLEMENTATION_ORDER: tuple[str, ...] = (
+    "open62541", "o6-python", "o6-python-callback", "asyncua", "ua-dotnet", "node-opcua",
+) + SDK_NAMES
 PAIR_ORDER: tuple[str, ...] = (
     "open62541/open62541",
     "o6-python/open62541",
@@ -176,6 +178,7 @@ FONT_STACK = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 IMPL_LABELS = {
     "open62541": "open62541 (C)",
     "o6-python": "o6\\Python",
+    "o6-python-callback": "o6\\Python (read callback)",
     "asyncua": "asyncua",
     "ua-dotnet": "OPC Foundation (.NET)",
     "node-opcua": "node-opcua (Node.js, single thread)",

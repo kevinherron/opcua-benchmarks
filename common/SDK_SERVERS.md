@@ -22,9 +22,10 @@ built artifacts; rebuild after changing any of them.
 
 Select the names as an `implementation` in server_limits, server_capacity and
 [subscription](../subscription/README.md), or as the server half of a throughput
-`client:server` pair. `milo` can also be selected as the client half of any
-throughput pair (for example `milo:open62541` or `milo:milo`); the other
-adapters here provide servers only.
+`client:server` pair. Milo can also act as a throughput client against any
+server, including `milo:milo` and `milo:open62541`. Like every client, it can
+use [`o6-python-callback`](../throughput/README.md#python-read-callbacks) for
+scalar reads only. The other adapters here provide servers only.
 
 Each server exposes the address space of `common/servers/open62541_server.c`:
 100 writable Int32 scalars at `ns=1;i=1001..1100` and the requested Int32

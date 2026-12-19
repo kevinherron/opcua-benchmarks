@@ -50,13 +50,13 @@ class NodeCursor:
 
 
 def configure_client(client, max_outstanding: int) -> None:
-    """Raise the open62541 client cap that bites pipelines deeper than 32.
-
-    The o6\\Python client inherits the open62541 default of 32 outstanding
-    asynchronous service calls; the 33rd is refused with BadTooManyOperations.
-    Fixed once here instead of in four places on 2026-08-13.
-    """
-    client.config.maxAsyncServiceCalls = max_outstanding
+    """Set the native async limit when the o6 client exposes it."""
+    if hasattr(client.config, "maxAsyncServiceCalls"):
+        client.config.maxAsyncServiceCalls = max_outstanding
+    elif max_outstanding > 32:
+        # o6 2.0.1 exposes no setter for the native limit. The worker bounds
+        # its pending tasks for smaller depths. Never silently cap a benchmark.
+        raise RuntimeError("This o6 client supports at most 32 outstanding calls. Set max_outstanding to 32 or less.")
 
 
 def now_ns() -> int:

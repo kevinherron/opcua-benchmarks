@@ -41,10 +41,11 @@ _DEFAULT_PAIRS: frozenset[tuple[str, str]] = frozenset(
     }
 )
 _FULL_IMPLEMENTATIONS: tuple[str, ...] = ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua", "milo")
-_SERVER_ONLY_IMPLEMENTATIONS: tuple[str, ...] = ("s2opc", "gopcua", "node-opcua-fronts", "async-opcua")
+_SERVER_ONLY_IMPLEMENTATIONS: tuple[str, ...] = (
+    "o6-python-callback", "s2opc", "gopcua", "node-opcua-fronts", "async-opcua",
+)
 _ALL_PAIRS = (
     _DEFAULT_PAIRS
-    | {("open62541", "o6-python-callback")}
     | frozenset(
         (client, server)
         for client in _FULL_IMPLEMENTATIONS
@@ -52,7 +53,7 @@ _ALL_PAIRS = (
         if {"ua-dotnet", "node-opcua", "milo"}.intersection((client, server))
     )
     | frozenset(
-        # The optional server-only SDKs (common/sdk_workers.py), against every client.
+        # Every client can target the callback server or an optional server-only SDK.
         (client, server)
         for client in _FULL_IMPLEMENTATIONS
         for server in _SERVER_ONLY_IMPLEMENTATIONS
@@ -82,8 +83,8 @@ OPTIONS: dict[str, ConfigOption] = {
             "element is the client implementation, the second the server. "
             "Implementations: open62541, o6-python, asyncua, ua-dotnet, node-opcua and milo (opt-in), plus the "
             "server-only s2opc, gopcua, node-opcua-fronts and async-opcua (opt-in, as the second element). "
-            "Use open62541:o6-python-callback for scalar reads through a Python getter. The supported choices are the "
-            "whole matrix; defaults retain the seven C/Python pairs. A 'client:server' "
+            "Any client can opt into o6-python-callback as the server for scalar reads only. "
+            "The seven C/Python pairs remain the defaults. A 'client:server' "
             "combination that is not listed here is not part of the comparison."
         ),
     ),
@@ -193,9 +194,8 @@ OPTIONS: dict[str, ConfigOption] = {
         default=32,
         coerce=uniform(whole_number(1)),
         help=(
-            "Async pipeline depth: the most in-flight requests per client before "
-            "awaiting (used in 'async' mode only). Every client raises its own "
-            "outstanding-call limit to this, so the depth measured is the depth asked for."
+            "Maximum number of in-flight requests per client in async mode. "
+            "Workers also set the SDK's outstanding-call limit where supported."
         ),
     ),
     "max_values": ConfigOption(

@@ -917,11 +917,6 @@ def cmd_sample(args: argparse.Namespace) -> int:
         return 1
     store = BenchDB(args.database, suite=SUITE_NAME)
     uniform, varying = store.get_config(SUITE_NAME)
-    if "open62541:o6-python-callback" in varying.get("pair", []) and (
-        set(varying["operation"]) != {"read"} or set(varying["payload"]) != {"scalar"}
-    ):
-        print("o6-python-callback requires operation read and payload scalar", file=sys.stderr)
-        return 1
     if not uniform and not varying:
         print(
             f"{args.database} has no configured options for suite {SUITE_NAME!r}. "
@@ -931,6 +926,11 @@ def cmd_sample(args: argparse.Namespace) -> int:
         return 1
 
     pairs = [pair_to_tuple(pair) for pair in varying.get("pair", [])]
+    if any(server == "o6-python-callback" for _, server in pairs) and (
+        set(varying["operation"]) != {"read"} or set(varying["payload"]) != {"scalar"}
+    ):
+        print("o6-python-callback requires operation read and payload scalar", file=sys.stderr)
+        return 1
     single_core = uniform.get("cpu_allocation", "split") == "singlecore"
     try:
         server_cpus, client_cpus = partition_cpus(os.cpu_count() or 1, single_core=single_core)
