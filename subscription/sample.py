@@ -25,7 +25,7 @@ from common import open62541, sdk_workers
 from common.progress import Progress
 from subscription.options import OPTIONS, measurement_window
 from subscription.amend import amended_plan, saved_cases
-from subscription.run import fingerprint, measure, SetupTimeout, SETUP_TIMEOUT_SECONDS
+from subscription.run import affinity, fingerprint, measure, SetupTimeout, SETUP_TIMEOUT_SECONDS
 from subscription.search import MIN_PROGRESS
 from subscription import strategy
 
@@ -68,6 +68,12 @@ def cmd_sample(database, num_samples=1, amend=False, skip_failed=False):
         raise ValueError("The counter suite measures each candidate once; samples must be 1")
     with closing(BenchDB(database, SUITE)) as store:
         uniform, varying = store.get_config(SUITE)
+        varying.pop("server_cores", None)
+        server, clients = affinity()
+        placement = {"server": server, "clients": clients}
+        if amend and store.results and store.stored_metadata.get("cpu_affinity", placement) != placement:
+            raise ValueError("CPU allocation changed. Start a new named run.")
+        store.metadata["cpu_affinity"] = placement
         identity = fingerprint()
         if store.results and not amend:
             raise ValueError("This run already has results; use a new name or --amend")

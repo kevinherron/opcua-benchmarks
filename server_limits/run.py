@@ -35,6 +35,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from common import core_sweep, server_cpu
 from common import dotnet_workers, node_workers, sdk_workers, open62541
 from common.bench_db import BenchDB
 from common.contract import DEFAULT_ENDPOINT, SERVER_READY
@@ -231,6 +232,7 @@ def run_step(
     grace_seconds: int,
     timeout_ms: int,
     client_preexec: Callable[[], None] | None = None,
+    server_process: subprocess.Popen | None = None,
 ) -> dict:
     """Fire one load level (``clients`` processes x ``outstanding`` pipeline depth) and aggregate it.
 
@@ -279,6 +281,7 @@ def run_step(
             state, captured = start_client(process, f"client {index}")
             ready.append(state)
             prefixes.append(captured)
+        before = server_cpu.snapshot(server_process.pid) if server_process else None
         for process, state in zip(processes, ready):
             if state:
                 assert process.stdin is not None
@@ -308,7 +311,9 @@ def run_step(
                 f"({', '.join(refused)}); this is a limit of the client, not of the server, so "
                 "the level was not measured. Lower 'max_outstanding' or raise the client's cap."
             )
-        return aggregate_step(results, fallback_elapsed_ns=step_seconds * 1_000_000_000)
+        result = aggregate_step(results, fallback_elapsed_ns=step_seconds * 1_000_000_000)
+        result.update(server_cpu.usage(server_process.pid, before, server_process.worker_counts) if server_process else {})
+        return result
     finally:
         for process in processes:
             if process.poll() is None:
@@ -390,7 +395,8 @@ def server_command(implementation: str, c_server: Path) -> list[str]:
 
 def prepare_cpu_affinity(store: BenchDB, *, amend: bool) -> None:
     """Choose one placement for the entire sweep, including any retained samples."""
-    server, clients = partition_cpus(os.cpu_count() or 1)
+    plan = core_sweep.active.get()
+    server, clients = (plan.server, plan.clients) if plan else partition_cpus(os.cpu_count() or 1)
     placement = {"server": sorted(server), "clients": sorted(clients)}
     if amend and store.results and store.stored_metadata.get("cpu_affinity") != placement:
         raise RuntimeError("Existing samples have different or unrecorded CPU affinity. Start a new named run.")
@@ -435,11 +441,11 @@ def run_one_implementation(
 
     affinity = store.metadata["cpu_affinity"]
     server_preexec = compose_preexec(
-        pin_to_cpus(affinity["server"]),
+        pin_to_cpus(affinity["server"], strict=core_sweep.active.get() is not None),
         child_limits(0, SERVER_OOM_SCORE_ADJ),
     )
     client_preexec = compose_preexec(
-        pin_to_cpus(affinity["clients"]),
+        pin_to_cpus(affinity["clients"], strict=core_sweep.active.get() is not None),
         child_limits(0, CLIENT_OOM_SCORE_ADJ),
     )
 
@@ -465,6 +471,7 @@ def run_one_implementation(
     )
     try:
         startup = read_until(server, SERVER_READY, server_command_line[0])
+        server.worker_counts = server_cpu.worker_counts(startup)
         if implementation == "node-opcua":
             for line in startup:
                 if line.startswith('{"node_opcua_limits":'):
@@ -562,6 +569,7 @@ def run_one_implementation(
                         uniform["grace_seconds"],
                         uniform["request_timeout_ms"],
                         client_preexec,
+                        server_process=server,
                     )
                 )
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
@@ -784,7 +792,8 @@ def cmd_new(args: argparse.Namespace) -> int:
 
     existing_rows = {row[0] for row in db._connection.execute("SELECT option FROM config WHERE suite = ?", (SUITE_NAME,))}
     expected = set(OPTIONS)
-    if expected and existing_rows and existing_rows >= expected:
+    # Protect settings created before server_cores was introduced.
+    if existing_rows and existing_rows >= expected - {"server_cores"}:
         result_rows = db.results
         held = f"{database} holds {len(result_rows)} measured cell(s)." if result_rows else f"{database} holds no results yet."
         print(

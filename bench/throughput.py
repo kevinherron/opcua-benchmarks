@@ -34,6 +34,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
+from common.core_sweep import per_allocation
 from common.config_cli import add_config_subparser, run_from_namespace as config_run_from_namespace
 from common.report import named_report
 from common.sample import named_sample
@@ -145,6 +146,7 @@ def cmd_new(db: Path) -> int:
     return run.cmd_new(argparse.Namespace(database=db))
 
 
+@per_allocation("throughput")
 def cmd_sample(db: Path, num_samples: int, amend: bool, skip_failed: bool) -> int:
     return run.cmd_sample(
         argparse.Namespace(

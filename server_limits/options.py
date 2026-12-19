@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 from common.options import (
+    SERVER_CORES,
     ConfigOption,
     one_of,
     path_string,
@@ -38,6 +39,7 @@ _SAMPLES_DEFAULT = 7
 
 
 OPTIONS: dict[str, ConfigOption] = {
+    "server_cores": SERVER_CORES,
     "implementation": ConfigOption(
         kind="varying",
         default=list(_IMPLEMENTATIONS[:3]),

@@ -207,7 +207,10 @@ async fn throughput(args: &[String]) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|e| e.to_string())?;
-    println!("benchmark server ready");
+    println!(
+        "benchmark server ready workers={}",
+        tokio::runtime::Handle::current().metrics().num_workers()
+    );
     std::io::stdout().flush().map_err(|e| e.to_string())?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|e| e.to_string())?;

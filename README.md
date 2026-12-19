@@ -77,6 +77,84 @@ The pip-installed o6 evaluation package enforces its own runtime limit per
 process. Longer cases may fail or remain incomplete. This repository does not
 extend that limit.
 
+## Multicore server benchmark
+
+Use the same workers and measurements at several physical core counts.
+Run a short Linux check with at least three available physical cores:
+
+```sh
+python multicore_server_bench.py smoke.db --cores 1 2 --servers open62541 --quick
+```
+
+For a full comparison across all four suites and all server SDKs on Linux x86-64:
+
+```sh
+python multicore_server_bench.py scaling.db --cores 1 2 4 8
+python multicore_server_bench.py scaling.db --continue
+python multicore_server_bench.py scaling.db --report-only
+```
+
+The first command requires at least nine physical cores. Without `--cores`,
+the preset uses the entries from 1, 2, 4 and 8 that leave at least one core
+for clients. Use `--suites throughput subscription` or
+`--servers open62541 ua-dotnet` to narrow a new run. Use `--skip-build` with prebuilt workers.
+The preset reuses the single-core Read and subscription workloads and adds the
+normal server-limits and server-capacity searches. It includes both Node variants.
+The callback workload stays opt-in through the throughput CLI. The quick preset
+bounds the workloads for functional testing. Avoid using it for performance claims.
+
+### CPU placement and saved runs
+
+All four suite CLIs accept the same `server_cores` setting. For example:
+
+```sh
+python -m bench.throughput new example.db
+python -m bench.throughput config example.db server_cores 1 2 4
+python -m bench.throughput sample 3 example.db --name scale
+python -m bench.scaling example.db --name scale
+python -m bench.show example.db --name 'scale [2 cores]'
+```
+
+A numeric sweep picks one allowed logical CPU per physical core using Linux
+SMT topology. With eight cores and a 1, 2, 4 sweep, the server uses the first
+one, two or four cores. The clients always share the last four. The remaining
+cores stay unused by both sides. Restrict the Python process with `taskset`
+to select a smaller CPU pool. Server and client processes inherit their masks
+before the SDK starts. The count is the **total server CPU budget**. With
+`--cores 1 4`, the main thread, workers and runtime helpers all share one core
+in the first run and four in the second. There is no extra CPU for the main
+thread. CPU usage sums time across all threads in that server process.
+Thread pools retain the SDK defaults. Node fronts
+still honors `O6_NODE_FRONTS`. Client count and pipeline depth are separate
+workload settings.
+
+The default `auto` preserves the usual suite policy. Subscriptions use one
+server CPU and one client CPU. Throughput honors its existing `cpu_allocation`
+setting. Throughput in split mode, server limits and server capacity divide
+physical cores between the two sides, keeping allowed SMT siblings together.
+Without topology they split logical CPUs by number. An explicit `server_cores
+split` requests this half-machine policy even for subscriptions. Exact counts
+require readable topology. Leave throughput's `cpu_allocation` at `split`
+for a numeric sweep.
+
+The smallest count uses the original run name. Further counts get names such
+as `scale [2 cores]` in the same database. Each has its own observations,
+CPU masks and normal suite reports. Resume through the original name with
+`--amend`. The preset uses `multicore-server` and `--continue`. Changed CPU
+assignments require a new run. Numeric subscription sweeps resume their
+saved cases and limits, ignoring edits to the next run's settings.
+Keep machine, workloads and SDK versions fixed.
+
+The standalone `*.scaling.html` report shows each suite's result, result per
+allocated core, speedup over one core, parallel efficiency, CPU consumption,
+observed process threads, reported worker counts where available, and p99
+latency for the two suites that collect latency histograms. Efficiency is
+speedup divided by allocated cores. Comparisons require a usable one-core
+baseline. A subscription search that reaches its item cap gives a lower
+bound. Server CPU usage is the change in Linux process CPU time divided by
+wall time around each workload, including synchronization and drain overhead.
+Clock-tick resolution makes very short measurements noisy.
+
 ## Singlecore Server Benchmark
 
 The script compares server SDKs in two scenarios:

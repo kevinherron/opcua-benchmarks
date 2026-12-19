@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 from common.options import (
+    SERVER_CORES,
     ConfigOption,
     one_of,
     payload_token,
@@ -64,6 +65,7 @@ _PAIR_STRINGS: tuple[str, ...] = tuple(sorted(f"{client}:{server}" for client, s
 
 
 OPTIONS: dict[str, ConfigOption] = {
+    "server_cores": SERVER_CORES,
     "security": ConfigOption(
         kind="varying",
         default=["None", "Basic256Sha256"],

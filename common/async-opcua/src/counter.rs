@@ -315,7 +315,8 @@ pub async fn run(args: &[String]) -> Result<(), String> {
         }
     });
     super::emit(
-        json!({"event": "ready", "sdk": "async-opcua", "version": super::SDK_VERSION,
+        json!({"event": "ready", "workers": tokio::runtime::Handle::current().metrics().num_workers(),
+               "sdk": "async-opcua", "version": super::SDK_VERSION,
         "rustc": env!("BENCH_RUSTC"), "clock": "CLOCK_MONOTONIC", "sdk_clock": "CLOCK_MONOTONIC",
         "counter_source": "read_callback", "sampler_poll_ms": 1, "session_nonce_patch": true}),
     );

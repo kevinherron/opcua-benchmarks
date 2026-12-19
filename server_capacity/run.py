@@ -29,12 +29,13 @@ import tempfile
 import threading
 import time
 
+from common import core_sweep, server_cpu
 from common import dotnet_workers, node_workers, sdk_workers, open62541
 from common.bench_db import BenchDB
 from common.contract import SERVER_READY
 from common.histogram import BUCKETS, merge, percentile_ms
 from common.progress import Progress
-from common.workers import drain, pin_to_cpus, port_in_use, read_until, teardown_server, wait_for_server
+from common.workers import drain, partition_cpus, pin_to_cpus, port_in_use, read_until, teardown_server, wait_for_server
 from server_limits.run import server_command
 from server_capacity.options import OPTIONS
 from server_capacity.search import METHOD, search
@@ -58,10 +59,11 @@ def cmd_new(database):
 
 
 def placement():
-    """Partition the CPUs actually allowed by this process's affinity mask."""
-    cpus = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else []
-    middle = (len(cpus) + 1) // 2
-    return {"server": cpus[:middle], "clients": cpus[middle:] or cpus}
+    """Keep SMT siblings on the same side of the server/client boundary."""
+    if plan := core_sweep.active.get():
+        return plan.masks()
+    server, clients = partition_cpus(os.cpu_count() or 1)
+    return {"server": sorted(server), "clients": sorted(clients)}
 
 
 def fingerprint():
@@ -192,11 +194,6 @@ def remaining(deadline):
     return value
 
 
-def pin(process, cpus):
-    if cpus and hasattr(os, "sched_setaffinity"):
-        os.sched_setaffinity(process.pid, cpus)
-
-
 @contextmanager
 def running_server(implementation, deadline, report=lambda phase: None):
     """Keep one server alive until teardown or recovery after an unhealthy probe."""
@@ -225,9 +222,10 @@ def running_server(implementation, deadline, report=lambda phase: None):
                 stderr=subprocess.STDOUT,
                 text=True,
                 start_new_session=True,
-                preexec_fn=pin_to_cpus(placement()["server"]),
+                preexec_fn=pin_to_cpus(placement()["server"], strict=True),
             )
-            read_until(server, SERVER_READY, implementation, timeout_seconds=min(30, remaining(deadline)))
+            startup = read_until(server, SERVER_READY, implementation, timeout_seconds=min(30, remaining(deadline)))
+            server.worker_counts = server_cpu.worker_counts(startup)
             reader = threading.Thread(target=drain, args=(server.stdout,), daemon=True)
             reader.start()
             wait_for_server(server, timeout_seconds=min(10, remaining(deadline)))
@@ -284,6 +282,7 @@ def measure(case, settings, server, deadline, report=lambda phase: None):
     if server.poll() is not None:
         raise RuntimeError("Server exited before the next probe")
     clients = []
+    client_preexec = pin_to_cpus(placement()["clients"], strict=True)
     try:
         report("connecting clients")
         ready_deadline = min(deadline, time.monotonic() + 30 + (settings["warmup_ms"] + settings["grace_ms"]) / 1000)
@@ -294,10 +293,10 @@ def measure(case, settings, server, deadline, report=lambda phase: None):
             for option in ("duration_ms", "warmup_ms", "timeout_ms", "grace_ms"):
                 command += ["--" + option.replace("_", "-"), str(settings[option])]
             client = subprocess.Popen(
-                command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+                command, preexec_fn=client_preexec,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
             )
             clients.append(client)
-            pin(client, placement()["clients"])
         for index, client in enumerate(clients):
             try:
                 read_until(client, "O6_CAPACITY_CONNECTED", f"client {index}", timeout_seconds=remaining(ready_deadline))
@@ -333,6 +332,7 @@ def measure(case, settings, server, deadline, report=lambda phase: None):
             return rows[0]
 
         report("measuring")
+        before = server_cpu.snapshot(server.pid)
         with ThreadPoolExecutor(max_workers=len(clients)) as pool:
             futures = [pool.submit(collect, client) for client in clients]
             # Update phase without changing the worker's measurement timing.
@@ -342,6 +342,7 @@ def measure(case, settings, server, deadline, report=lambda phase: None):
             report("draining responses")
             raw = [future.result() for future in futures]
         result = aggregate(raw, start_ns, settings["duration_ms"])
+        result.update(server_cpu.usage(server.pid, before, server.worker_counts))
         if server.poll() is not None:
             result["healthy"] = False
             result["server_exit"] = server.returncode
@@ -402,6 +403,7 @@ def cmd_sample(database, num_samples=3, amend=False, skip_failed=False):
             raise ValueError("Workers or CPU allocation changed; start a new run")
         store.metadata.update(store.stored_metadata)
         store.metadata.update(
+            cpu_affinity=identity["cpus"],
             measurement_identity=identity,
             complete=False,
             samples_requested=num_samples,

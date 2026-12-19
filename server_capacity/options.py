@@ -16,13 +16,14 @@
 
 """Runtime and evidence limits for an adaptive server-capacity estimate."""
 
-from common.options import ConfigOption, one_of, uniform, varying, whole_number
+from common.options import SERVER_CORES, ConfigOption, one_of, uniform, varying, whole_number
 
 DEFAULT_IMPLEMENTATIONS = ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua")
 # The optional server-only SDKs (common/sdk_workers.py) are opt-in.
 IMPLEMENTATIONS = DEFAULT_IMPLEMENTATIONS + ("milo", "s2opc", "gopcua", "node-opcua-fronts", "async-opcua")
 
 OPTIONS = {
+    "server_cores": SERVER_CORES,
     "implementation": ConfigOption(
         "varying",
         list(DEFAULT_IMPLEMENTATIONS),

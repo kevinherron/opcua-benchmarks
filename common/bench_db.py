@@ -179,6 +179,21 @@ class BenchDB:
             "INSERT INTO benchmark_config SELECT ?, suite, option, kind, value FROM config", (name,)
         )
 
+    def core_series_marker(self, name: str) -> str:
+        """Identify generated runs by their parent's identity, never just a name suffix."""
+        row = self._connection.execute("SELECT created_at, schedule FROM benchmarks WHERE name = ?", (name,)).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown benchmark name {name!r}")
+        created, schedule = row
+        if (json.loads(schedule or "null") or {}).get("core_parent"):
+            raise ValueError("Select the original run name for this sweep")
+        return json.dumps({"core_parent": name, "created": created}, sort_keys=True)
+
+    def _series_names(self, name: str) -> list[str]:
+        marker = self.core_series_marker(name)
+        rows = self._connection.execute("SELECT name FROM benchmarks WHERE schedule = ?", (marker,))
+        return [name, *(row[0] for row in rows)]
+
     def restart_benchmark(self, name: str, schedule: dict | None = None) -> None:
         """Atomically replace one named run and its artifacts with a fresh snapshot."""
         name = name.strip()
@@ -186,8 +201,10 @@ class BenchDB:
             if name not in self.benchmark_names():
                 raise ValueError(f"Unknown benchmark name {name!r}")
             self._backup()
-            for table in ("results", "failures", "skipped", "metadata", "profiles", "reports", "benchmark_config", "benchmarks"):
-                self._connection.execute(f"DELETE FROM {table} WHERE name = ?", (name,))
+            tables = ("results", "failures", "skipped", "metadata", "profiles", "reports", "benchmark_config", "benchmarks")
+            for member in self._series_names(name):
+                for table in tables:
+                    self._connection.execute(f"DELETE FROM {table} WHERE name = ?", (member,))
             self._insert_benchmark(name, schedule)
 
     def restart_suites(self, name: str, suites: set[str], schedule: dict) -> None:
@@ -208,14 +225,15 @@ class BenchDB:
                     if any(config.get("enabled", False) for config in parameters.values()):
                         entries.append(entry | {"suites": parameters})
             self._backup()
-            for suite in sorted(suites):
-                for table in ("results", "failures", "skipped", "metadata", "profiles", "reports", "benchmark_config"):
-                    self._connection.execute(f"DELETE FROM {table} WHERE name = ? AND suite = ?", (name, suite))
-                self._connection.execute(
-                    "INSERT INTO benchmark_config SELECT ?, suite, option, kind, value FROM config WHERE suite = ?",
-                    (name, suite),
-                )
-            self._connection.execute("DELETE FROM reports WHERE name = ? AND suite = 'index'", (name,))
+            for member in self._series_names(name):
+                for suite in sorted(suites):
+                    for table in ("results", "failures", "skipped", "metadata", "profiles", "reports", "benchmark_config"):
+                        self._connection.execute(f"DELETE FROM {table} WHERE name = ? AND suite = ?", (member, suite))
+                    self._connection.execute(
+                        "INSERT INTO benchmark_config SELECT ?, suite, option, kind, value FROM config WHERE suite = ?",
+                        (member, suite),
+                    )
+                self._connection.execute("DELETE FROM reports WHERE name = ? AND suite = 'index'", (member,))
             self._connection.execute(
                 "UPDATE benchmarks SET schedule = ? WHERE name = ?",
                 (json.dumps(saved | schedule | {"entries": entries}), name),

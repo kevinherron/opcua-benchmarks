@@ -23,10 +23,13 @@ import sqlite3
 import sys
 
 from common.bench_db import BenchDB, benchmark_scope
+from common.core_sweep import per_allocation
 from common.config_cli import add_config_subparser, run_from_namespace
 from common.report import add_serve_arguments, named_report, short_circuit, store_and_serve
-from subscription.sample import SUITE, cmd_new, cmd_sample
+from subscription.sample import SUITE, cmd_new, cmd_sample as sample_once
 from bench.counter_report import build_page
+
+cmd_sample = per_allocation(SUITE)(sample_once)
 
 REPORT_NAME = "subscription.html"
 

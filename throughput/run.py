@@ -34,6 +34,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from common import core_sweep, server_cpu
 from common.bench_db import BenchDB, _freeze
 from common import open62541
 from common.certificates import certificate_material, require_certificate_tool, secure_arguments
@@ -421,6 +422,7 @@ def run_sample(
     environment: dict[str, str] | None = None,
     memory_bytes: int = 0,
     client_preexec: Callable[[], None] | None = None,
+    server_process: subprocess.Popen | None = None,
     report: Callable[[str], None] = lambda _phase: None,
 ) -> dict:
     """Run one sample and return its record.
@@ -521,6 +523,7 @@ def run_sample(
                 raise
             report(f"warmup {index + 1}/{clients} ready")
         report("measuring")
+        before = server_cpu.snapshot(server_process.pid) if server_process else None
         for process in processes:
             assert process.stdin is not None
             process.stdin.write("\n")
@@ -550,6 +553,7 @@ def run_sample(
             raise RuntimeError(f"sample spanned {elapsed} ns across {clients} client(s); no rate to derive")
         return {
             "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            **(server_cpu.usage(server_process.pid, before, server_process.worker_counts) if server_process else {}),
             "elapsed_ns": elapsed,
             "operations": operations,
             "values": values,
@@ -611,6 +615,7 @@ def run_one_configuration(
     server_arrays: tuple[int, ...],
     progress: Progress,
     client_preexec: Callable[[], None] | None,
+    server_process: subprocess.Popen | None = None,
 ) -> None:
     """Measure one configuration and push the result through :class:`BenchDB`.
 
@@ -683,6 +688,7 @@ def run_one_configuration(
                 payload,
                 client_environment,
                 client_memory_bytes,
+                server_process=server_process,
                 client_preexec=client_preexec,
                 report=lambda phase, n=sample_number: progress.state(f"sample {n}/{num_samples} · {phase}"),
             )
@@ -772,6 +778,7 @@ def start_server(
         server.node_memory_watch = node_workers.MemoryWatch(server, memory_bytes)
     try:
         startup = read_until(server, server_marker, server_command[0])
+        server.worker_counts = server_cpu.worker_counts(startup)
         if is_node:
             for line in startup:
                 if line.startswith('{"node_opcua_limits":'):
@@ -879,7 +886,8 @@ def cmd_new(args: argparse.Namespace) -> int:
 
     existing_rows = {row[0] for row in db._connection.execute("SELECT option FROM config WHERE suite = ?", (SUITE_NAME,))}
     expected = {name for name, option in OPTIONS.items() if option.default is not None}
-    if expected and existing_rows and existing_rows >= expected:
+    # Protect settings created before server_cores was introduced.
+    if existing_rows and existing_rows >= expected - {"server_cores"}:
         result_rows = db.results
         samples = sum(len(entry.get("runs") or []) for entry in result_rows.values())
         held = (
@@ -925,6 +933,7 @@ def cmd_sample(args: argparse.Namespace) -> int:
         )
         return 1
 
+    varying.pop("server_cores", None)
     pairs = [pair_to_tuple(pair) for pair in varying.get("pair", [])]
     if any(server == "o6-python-callback" for _, server in pairs) and (
         set(varying["operation"]) != {"read"} or set(varying["payload"]) != {"scalar"}
@@ -933,11 +942,18 @@ def cmd_sample(args: argparse.Namespace) -> int:
         return 1
     single_core = uniform.get("cpu_allocation", "split") == "singlecore"
     try:
-        server_cpus, client_cpus = partition_cpus(os.cpu_count() or 1, single_core=single_core)
+        plan = core_sweep.active.get()
+        if plan:
+            server_cpus, client_cpus = plan.server, plan.clients
+        else:
+            server_cpus, client_cpus = partition_cpus(os.cpu_count() or 1, single_core=single_core)
     except (OSError, ValueError, RuntimeError) as error:
         print(f"CPU allocation failed: {error}", file=sys.stderr)
         return 1
     store.metadata["cpu_affinity"] = {"server": sorted(server_cpus), "clients": sorted(client_cpus)}
+    if args.amend and store.results and store.stored_metadata.get("cpu_affinity") != store.metadata["cpu_affinity"]:
+        print("CPU allocation changed. Start a new named run.", file=sys.stderr)
+        return 1
     dotnet_roles = ({"client"} if any(c == "ua-dotnet" for c, _ in pairs) else set()) | (
         {"server"} if any(s == "ua-dotnet" for _, s in pairs) else set()
     )
@@ -1082,8 +1098,8 @@ def cmd_sample(args: argparse.Namespace) -> int:
     array_sizes = exposed_arrays(varying.get("payload") or [])
 
     # Single-core measurements must fail if the requested pinning cannot be applied.
-    server_preexec_factory = pin_to_cpus(server_cpus, strict=single_core)
-    client_preexec_factory = pin_to_cpus(client_cpus, strict=single_core)
+    server_preexec_factory = pin_to_cpus(server_cpus, strict=single_core or plan is not None)
+    client_preexec_factory = pin_to_cpus(client_cpus, strict=single_core or plan is not None)
     print(f":: CPU affinity: server={sorted(server_cpus)}, clients={sorted(client_cpus)}", file=sys.stderr)
 
     # The matrix walk is a full cartesian product; the per-suite
@@ -1325,6 +1341,7 @@ def cmd_sample(args: argparse.Namespace) -> int:
                 array_sizes,
                 progress,
                 client_preexec_factory,
+                server_process=server,
             )
     finally:
         if server is not None:

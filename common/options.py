@@ -188,3 +188,21 @@ def payload_token(value: Any) -> Any:
 
     Payload.from_token(value, ())
     return True
+
+
+def _core_counts(raw: str) -> list:
+    values = json.loads(raw)
+    if values in (["auto"], ["split"]):
+        return values
+    if not isinstance(values, list) or not values or any(type(n) is not int or n < 1 for n in values):
+        raise ValueError("use auto, split, or positive physical core counts")
+    if len(set(values)) != len(values):
+        raise ValueError("server core counts must be distinct")
+    return sorted(values)
+
+
+SERVER_CORES = ConfigOption(
+    "varying", ["auto"], _core_counts,
+    "Physical server core counts, e.g. 1 2 4. Clients keep the same cores. "
+    "Use split for half the machine or auto for the suite's original allocation.",
+)

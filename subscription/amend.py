@@ -32,9 +32,13 @@ def saved_cases(store):
 
 
 def amended_plan(database, store):
-    uniform, _ = store.get_config(store.suite)
+    uniform, axes = store.get_config(store.suite)
     uniform = {**strategy.DEFAULTS, **uniform}
     previous = saved_cases(store)
+    # A numeric sweep resumes the same workload at every allocation, even
+    # when the editable configuration has since been prepared for another run.
+    if isinstance(axes.get("server_cores", ["auto"])[0], int):
+        return uniform, previous
     with benchmark_scope(None), closing(BenchDB(database, store.suite)) as current:
         current_uniform, current_varying = current.get_config(store.suite)
     current_uniform = {**strategy.DEFAULTS, **current_uniform}

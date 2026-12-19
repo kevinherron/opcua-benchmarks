@@ -22,6 +22,7 @@ import json
 
 from bench.config import Entry, Schedule, SuiteConfig, SUITE_ORDER, db_ready
 from common.bench_db import BenchDB
+from common.core_sweep import run_name
 from common.extensions import suites
 
 _SUITE_SPECS = {suite.name: suite for suite in suites()}
@@ -51,6 +52,8 @@ def resume_schedule(schedule: Schedule, name: str) -> Schedule:
         if row is None:
             continue
         saved = json.loads(row[0]) if row[0] else None
+        if saved and saved.get("core_parent"):
+            raise ValueError(f"Resume this sweep using {saved['core_parent']!r}")
         selected_entries = [entry for entry in schedule.entries if entry.db == path]
         selected = {suite for entry in selected_entries for suite, config in entry.suites if config.enabled}
         if saved and saved.get("entries"):
@@ -87,7 +90,14 @@ def resume_schedule(schedule: Schedule, name: str) -> Schedule:
 
                         planned_uniform, planned_cases = amended_plan(path, store)
                         unfinished = planned_uniform != store.get_config(suite)[0] or planned_cases != saved_cases(store)
-                    uniform, _ = store.get_config(suite)
+                    uniform, axes = store.get_config(suite)
+                    counts = axes.get("server_cores", [])
+                    for count in counts[1:]:
+                        with closing(BenchDB(path, suite, name=run_name(name, counts, count))) as child:
+                            evidence = child.stored_metadata
+                            unfinished |= (not evidence or bool(child.failures) or evidence.get("partial") is True
+                                           or evidence.get("complete") is False
+                                           or (child.get_config(suite)[0].get("samples") or config.samples) < config.samples)
                     stored_samples = uniform.get("samples")
                     if stored_samples is not None and stored_samples < config.samples:
                         unfinished = True

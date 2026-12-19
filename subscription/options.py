@@ -16,7 +16,7 @@
 
 """The complete user-facing configuration of the counter workload."""
 
-from common.options import ConfigOption, one_of, uniform, varying
+from common.options import SERVER_CORES, ConfigOption, one_of, uniform, varying
 
 from subscription import strategy
 
@@ -39,6 +39,7 @@ def sampling_interval(value):
 
 
 OPTIONS = {
+    "server_cores": SERVER_CORES,
     "measurement": ConfigOption(
         "varying",
         ["client", "server"],
@@ -89,7 +90,7 @@ def measurement_window(sampling_ms, publishing_ms, min_publishes=5):
 
 def cases(uniform_values, varying_values):
     """Cross SDKs, sampling intervals, publishing intervals and observers."""
-    settings = {**strategy.DEFAULTS, **uniform_values, **varying_values}
+    settings = {"server_cores": ["auto"], **strategy.DEFAULTS, **uniform_values, **varying_values}
     if set(settings) != set(OPTIONS):
         raise ValueError("Configuration predates the current counter suite; start a new run after running 'new'")
     import json

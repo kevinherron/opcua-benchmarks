@@ -22,6 +22,7 @@ import sqlite3
 import subprocess
 import sys
 
+from common.core_sweep import per_allocation
 from common.config_cli import add_config_subparser, run_from_namespace
 from common.report import add_serve_arguments, named_report, short_circuit, store_and_serve
 from common.sample import named_sample
@@ -29,7 +30,7 @@ from server_capacity import run, show
 
 REPORT_NAME = "server_capacity.html"
 cmd_new = run.cmd_new
-cmd_sample = run.cmd_sample
+cmd_sample = per_allocation(run.SUITE)(run.cmd_sample)
 
 
 def parse_arguments(argv=None):

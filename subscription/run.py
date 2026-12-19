@@ -29,6 +29,7 @@ import tempfile
 import time
 
 from subscription.options import OPTIONS, MAX_ITEMS, bounded, measurement_window
+from common import core_sweep, server_cpu as cpu_usage
 from common.extensions import project_root
 from subscription.confidence import estimate
 
@@ -173,6 +174,8 @@ def commands(case, port):
 
 def affinity():
     """Select two different physical cores, retaining explicit inherited evidence if unavailable."""
+    if plan := core_sweep.active.get():
+        return list(plan.server), list(plan.clients)
     allowed = sorted(os.sched_getaffinity(0))
     cores = {}
     for cpu in allowed:
@@ -443,6 +446,7 @@ async def measure(case, report=None):
                 raise RuntimeError("Worker missed the common measurement window")
         observer = server if case["measurement"] == "server" else client
         other = client if observer is server else server
+        before = cpu_usage.snapshot(server.process.pid)
         recording, done = await _wait_with_progress(
             asyncio.gather(
                 observer.receive("result", case["duration_ms"] / 1000 + 10),
@@ -451,6 +455,7 @@ async def measure(case, report=None):
             report,
             lambda now: _measurement_phase(now, start, measured_start, measured_end),
         )
+        usage = cpu_usage.usage(server.process.pid, before, {k: ready[k] for k in ("fronts", "workers") if k in ready})
         if set(done) != {"event"}:
             raise ValueError("Unselected worker returned measurement evidence")
         if report is not None:
@@ -459,6 +464,7 @@ async def measure(case, report=None):
         if report is not None:
             report("stopping workers")
     return dict(
+        **usage,
         schema=8,
         case=case,
         start_ns=start,
