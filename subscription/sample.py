@@ -21,7 +21,7 @@ from contextlib import closing
 import json
 
 from common.bench_db import BenchDB, benchmark_scope
-from common import open62541
+from common import open62541, sdk_workers
 from common.progress import Progress
 from subscription.options import OPTIONS, measurement_window
 from subscription.amend import amended_plan, saved_cases
@@ -150,6 +150,10 @@ def cmd_sample(database, num_samples=1, amend=False, skip_failed=False):
 
                 try:
                     known = {}
+                    # Keep missing optional workers local to their own cases.
+                    sdk = case["implementation"]
+                    if sdk in sdk_workers.SDKS:
+                        store.metadata[f"sdk_{sdk.replace('-', '_')}"] = sdk_workers.preflight(sdk, SUITE)
                     for encoded, observation in saved.items():
                         candidate = json.loads(encoded)
                         items = candidate.pop("items")

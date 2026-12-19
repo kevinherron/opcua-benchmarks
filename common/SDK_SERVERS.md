@@ -27,6 +27,23 @@ server, including `milo:milo` and `milo:open62541`. Like every client, it can
 use [`o6-python-callback`](../throughput/README.md#python-read-callbacks) for
 scalar reads only. The other adapters here provide servers only.
 
+## Testing an S2OPC commit
+
+Pass the full 40-digit commit SHA from [upstream S2OPC](https://gitlab.com/systerel/S2OPC).
+For example, the following builds the commit behind the 1.7.4 release.
+
+```sh
+python -m bench.build --s2opc-commit 6e6e9f738dca5422a553dad7129b1ed35a874a18
+```
+
+This replaces the installed `s2opc` workers and keeps the pinned mbedtls and
+expat versions. All suites use the existing `s2opc` name. The build records the
+verified SHA as `source_commit` in `common/s2opc/build/provenance.json` and
+the benchmark saves it with the run. Use a separate run name for each revision.
+Run `python -m bench.build --s2opc` to restore the pinned release.
+
+## Server behavior
+
 Each server exposes the address space of `common/servers/open62541_server.c`:
 100 writable Int32 scalars at `ns=1;i=1001..1100` and the requested Int32
 arrays from `ns=1;i=2001`, organised under the Objects folder, with anonymous

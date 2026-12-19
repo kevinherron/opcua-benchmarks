@@ -219,6 +219,8 @@ def fingerprint():
     from common import sdk_workers
 
     for name in sdk_workers.NAMES:
+        # Two revisions can produce byte-identical workers.
+        files.append(sdk_workers.SDKS[name].output / "provenance.json")
         digest.update(sdk_workers.input_fingerprint(name).encode())
         digest.update(json.dumps(sdk_workers.artifacts(name), sort_keys=True).encode())
     for path in sorted(files):

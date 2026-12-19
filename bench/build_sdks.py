@@ -32,6 +32,7 @@ from common import sdk_workers as workers
 
 ROOT = workers.ROOT
 DOWNLOADS = ROOT / "deps/downloads"
+S2OPC_REPOSITORY = "https://gitlab.com/systerel/S2OPC.git"
 
 
 def run(command: list[str], *, cwd: Path, env: dict[str, str], verbose: bool) -> None:
@@ -190,24 +191,41 @@ S2OPC_LIMITS = {
 }
 
 
-def build_s2opc(verbose: bool) -> None:
-    sources = {archive: unpack("s2opc", archive) for archive in ("mbedtls", "expat", "s2opc")}
+def checkout_s2opc(directory: Path, commit: str, verbose: bool) -> Path:
+    """Fetch one upstream commit into a fresh build directory."""
+    directory.mkdir(parents=True)
+    for args in (
+        ["init", "--quiet"],
+        ["fetch", "--depth=1", "--no-tags", S2OPC_REPOSITORY, commit],
+        ["checkout", "--detach", "FETCH_HEAD"],
+    ):
+        run(["git", *args], cwd=directory, env=os.environ.copy(), verbose=verbose)
+    actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=directory, text=True).strip()
+    if actual != commit:
+        raise RuntimeError(f"S2OPC checkout resolved to {actual}, expected {commit}")
+    return directory
+
+
+def build_s2opc(verbose: bool, commit: str | None = None) -> None:
     scratch = ROOT / "deps/s2opc-build"
     stamp = workers.S2OPC_PREFIX / ".o6-inputs"
-    toolkit = json.dumps([workers.PINS["s2opc"], S2OPC_LIMITS], sort_keys=True)
+    toolkit = json.dumps([workers.PINS["s2opc"], S2OPC_LIMITS, commit], sort_keys=True)
+    nodeset = workers.S2OPC_PREFIX / "base_nodeset.xml"
     if not stamp.is_file() or stamp.read_text() != toolkit:
         shutil.rmtree(workers.S2OPC_PREFIX, ignore_errors=True)
         shutil.rmtree(scratch, ignore_errors=True)
+        source = checkout_s2opc(scratch / "source", commit, verbose) if commit else unpack("s2opc", "s2opc")
         common = ["-DCMAKE_POSITION_INDEPENDENT_CODE=ON", "-DBUILD_SHARED_LIBS=OFF"]
-        cmake_install(sources["mbedtls"], scratch / "mbedtls",
+        cmake_install(unpack("s2opc", "mbedtls"), scratch / "mbedtls",
                       common + ["-DENABLE_TESTING=OFF", "-DENABLE_PROGRAMS=OFF"], verbose)
-        cmake_install(sources["expat"], scratch / "expat",
+        cmake_install(unpack("s2opc", "expat"), scratch / "expat",
                       common + ["-DEXPAT_BUILD_TESTS=OFF", "-DEXPAT_BUILD_TOOLS=OFF", "-DEXPAT_BUILD_EXAMPLES=OFF",
                                 "-DEXPAT_BUILD_DOCS=OFF", "-DEXPAT_SHARED_LIBS=OFF"], verbose)
         defines = " ".join(f"-D{key}={value}" for key, value in S2OPC_LIMITS.items())
-        cmake_install(sources["s2opc"], scratch / "s2opc",
+        cmake_install(source, scratch / "s2opc",
                       common + ["-DENABLE_TESTING=OFF", "-DENABLE_SAMPLES=OFF", "-DS2OPC_CLIENTSERVER_ONLY=ON",
                                 "-DWARNINGS_AS_ERRORS=OFF", f"-DCMAKE_C_FLAGS={defines}"], verbose)
+        shutil.copy2(source / "samples/ClientServer/data/address_space/s2opc_base_nodeset_origin.xml", nodeset)
         stamp.write_text(toolkit)
     source = workers.SDKS["s2opc"].source
     output = workers.SDKS["s2opc"].output
@@ -220,7 +238,6 @@ def build_s2opc(verbose: bool) -> None:
     run(["cmake", "--build", str(cmake), "-j", str(os.cpu_count() or 1)], cwd=ROOT, env=os.environ.copy(), verbose=verbose)
     shutil.copy2(cmake / "server", output / "server")
     shutil.copy2(cmake / "counter", output / "counter")
-    nodeset = sources["s2opc"] / "samples/ClientServer/data/address_space/s2opc_base_nodeset_origin.xml"
     shutil.copy2(nodeset, output / "base_nodeset.xml")
     shutil.rmtree(cmake, ignore_errors=True)
 
@@ -238,32 +255,37 @@ def build_node_opcua_fronts(verbose: bool) -> None:
 
 BUILDERS = {
     "milo": build_milo,
-    "s2opc": build_s2opc,
     "gopcua": build_gopcua,
     "async-opcua": build_async_opcua,
     "node-opcua-fronts": build_node_opcua_fronts,
 }
 
 
-def build_one(name: str, *, verbose: bool, force: bool) -> bool:
+def build_one(name: str, *, verbose: bool, force: bool, s2opc_commit: str | None = None) -> bool:
     sdk = workers.SDKS[name]
+    commit = s2opc_commit if name == "s2opc" else workers.PINS[name].get("commit")
+    label = f"{sdk.label} @ {commit}" if commit else sdk.label
     marker = sdk.output / "provenance.json"
     try:
         if platform.system() != "Linux" or platform.machine() != "x86_64":
             raise RuntimeError("the pinned SDK toolchains are for Linux x86_64")
         if not force:
             try:
-                workers.preflight(name, "build")
-                print(f"{sdk.label}: up to date.")
-                return True
+                current = workers.preflight(name, "build")
+                if current.get("source_commit") == commit:
+                    print(f"{label}: up to date.")
+                    return True
             except RuntimeError:
                 pass
-        print(f"Building {sdk.label}...")
-        inputs = workers.input_fingerprint(name)
+        print(f"Building {label}...")
+        inputs = workers.input_fingerprint(name, commit)
         shutil.rmtree(sdk.output, ignore_errors=True)
         sdk.output.mkdir(parents=True)
-        BUILDERS[name](verbose)
-        if inputs != workers.input_fingerprint(name):
+        if name == "s2opc":
+            build_s2opc(verbose, commit)
+        else:
+            BUILDERS[name](verbose)
+        if inputs != workers.input_fingerprint(name, commit):
             raise RuntimeError("sources changed during the build")
         manifest = {
             "inputs": inputs,
@@ -272,16 +294,19 @@ def build_one(name: str, *, verbose: bool, force: bool) -> bool:
             "runtime_info": workers.runtime_info(name),
             "artifacts": workers.artifacts(name),
         }
+        if commit:
+            manifest["source_commit"] = commit
         if name == "s2opc":
             manifest["compile_limits"] = S2OPC_LIMITS
+            if commit:
+                manifest["sdk"] = f"S2OPC Toolkit {commit[:12]}"
         if name == "async-opcua":
-            manifest["source_commit"] = workers.PINS[name]["commit"]
             manifest["cargo_lock_sha256"] = workers.file_hash(sdk.source / "Cargo.lock")
             manifest["patches"] = {"session-nonce.patch": workers.file_hash(sdk.source / "session-nonce.patch")}
         temporary = marker.with_suffix(".tmp")
         temporary.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
         temporary.replace(marker)
-        print(f"Built {sdk.label}.")
+        print(f"Built {label}.")
         return True
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
         marker.unlink(missing_ok=True)
@@ -289,5 +314,5 @@ def build_one(name: str, *, verbose: bool, force: bool) -> bool:
         return False
 
 
-def build(names: list[str], *, verbose: bool, force: bool) -> list[bool]:
-    return [build_one(name, verbose=verbose, force=force) for name in names]
+def build(names: list[str], *, verbose: bool, force: bool, s2opc_commit: str | None = None) -> list[bool]:
+    return [build_one(name, verbose=verbose, force=force, s2opc_commit=s2opc_commit) for name in names]

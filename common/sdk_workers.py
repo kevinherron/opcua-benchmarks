@@ -168,10 +168,12 @@ def file_hash(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def input_fingerprint(name: str) -> str:
+def input_fingerprint(name: str, source_commit: str | None = None) -> str:
     """Bind a build to its sources, the build steps and the toolchain pins."""
     sdk = SDKS[name]
     digest = hashlib.sha256(json.dumps(PINS[name], sort_keys=True).encode())
+    if source_commit is not None:
+        digest.update(json.dumps(source_commit).encode())
     files = [Path(__file__), ROOT / "bench/build_sdks.py", ROOT / "common/contract.h"]
     if name == "node-opcua-fronts":
         # it runs on the stock worker's helper modules and locked package
@@ -201,7 +203,7 @@ def preflight(name: str, profile: str) -> dict:
     sdk = SDKS[name]
     try:
         manifest = json.loads((sdk.output / "provenance.json").read_text())
-        if manifest["inputs"] != input_fingerprint(name):
+        if manifest["inputs"] != input_fingerprint(name, manifest.get("source_commit")):
             raise ValueError("sources, build steps or toolchain pins changed")
         if manifest["artifacts"] != artifacts(name):
             raise ValueError("built artifacts changed")

@@ -36,6 +36,9 @@ python -m bench.build --s2opc    # S2OPC (x64 only)
 python -m bench.build --async-opcua  # async-opcua with pinned Rust (x64 only)
 ```
 
+To test a specific upstream S2OPC commit, use
+[`--s2opc-commit SHA`](common/SDK_SERVERS.md#testing-an-s2opc-commit).
+
 The flags can be combined. Setup downloads dependencies; sampling uses the
 installed artifacts. See [Node](common/node/README.md),
 [.NET](common/dotnet/README.md) and [server-only SDKs](common/SDK_SERVERS.md)
