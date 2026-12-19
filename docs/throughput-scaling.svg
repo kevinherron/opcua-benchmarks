@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1396" height="1200" viewBox="0 0 1396 1200" font-family="Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1396" height="1316" viewBox="0 0 1396 1316" font-family="Arial, sans-serif">
 <title>OPC UA read throughput with ten clients, second run at eight cores</title>
 <desc>Median scalar Read calls per second in thousands, by server and allocated cores. Superscript daggers and gray bars mark single-threaded request processing. Each client had up to eight requests in flight.</desc>
-<rect width="1396" height="1200" fill="white" />
+<rect width="1396" height="1316" fill="white" />
 <text x="44" y="59" text-anchor="start" font-size="37" fill="#142e42" font-weight="700">OPC UA scalar read throughput with 10 clients</text>
 <text x="45" y="96" text-anchor="start" font-size="20" fill="#465f70" font-weight="400">Thousands of service calls per second   ·   Median of 7 samples per run   ·   Second run only at 8 cores</text>
 <text x="45" y="187" text-anchor="start" font-size="17" fill="#465f70" font-weight="700">Server</text>
@@ -163,4 +163,18 @@
 <text x="521" y="136" font-size="18" font-weight="400" fill="#334c60">4 cores</text>
 <rect x="601" y="123" width="15" height="13" fill="#434b53" />
 <text x="624" y="136" font-size="18" font-weight="400" fill="#334c60">8 cores</text>
+<rect x="34" y="1182" width="1326" height="1" fill="#d6e0e6" />
+<g font-size="18" fill="#334c60">
+  <text x="45" y="1218" font-weight="700" fill="#142e42">SDK versions</text>
+  <text x="45" y="1250">open62541 <tspan font-weight="700">bb547bb0</tspan> (commit)</text>
+  <text x="45" y="1281">S2OPC <tspan font-weight="700">1.7.4</tspan></text>
+  <text x="350" y="1250">async-opcua (Rust) <tspan font-weight="700">0.20.0</tspan></text>
+  <text x="350" y="1281">gopcua <tspan font-weight="700">0.9.5</tspan></text>
+  <text x="632" y="1250">o6-python <tspan font-weight="700">3.1.2</tspan></text>
+  <text x="632" y="1281">asyncua <tspan font-weight="700">2.2.0</tspan></text>
+  <text x="857" y="1250">UA .NET <tspan font-weight="700">2.0.4</tspan></text>
+  <text x="857" y="1281">Eclipse Milo <tspan font-weight="700">1.2.0</tspan></text>
+  <text x="1106" y="1250">node-opcua <tspan font-weight="700">2.196.0</tspan></text>
+  <text x="1106" y="1281">node-opcua-fronts <tspan font-weight="700">2.196.0</tspan></text>
+</g>
 </svg>
