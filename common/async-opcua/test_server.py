@@ -75,6 +75,9 @@ class WireContract(unittest.TestCase):
             self.assertEqual(await array.read_value(), [i % 1000 for i in range(1001)])
             await first.write_value(ua.Variant(123, ua.VariantType.Int32))
             self.assertEqual(await first.read_value(), 123)
+            with self.assertRaises(ua.UaStatusCodeError):
+                await first.write_value(ua.Variant("wrong type", ua.VariantType.String))
+            self.assertEqual(await first.read_value(), 123)
             values = [7] * 1001
             await array.write_value(ua.Variant(values, ua.VariantType.Int32))
             self.assertEqual(await array.read_value(), values)

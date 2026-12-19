@@ -8,7 +8,7 @@ and Eclipse Milo also provides a throughput client:
 | `milo` | Eclipse Milo 1.2.0 (`milo-sdk-server`, `milo-sdk-client`) | Java, Temurin JDK 21.0.12.1, Maven 3.9.16 | `common/milo/` |
 | `s2opc` | S2OPC Toolkit 1.7.4 | C, mbedtls 3.6.8, expat 2.11.0 | `common/s2opc/` |
 | `gopcua` | gopcua v0.9.5 (`github.com/gopcua/opcua/server`) | Go 1.27.1 | `common/gopcua/` |
-| `async-opcua` | [FreeOpcUa async-opcua 0.19.0](https://github.com/FreeOpcUa/async-opcua/tree/0.19.0) | Rust 1.99.1 | `common/async-opcua/` |
+| `async-opcua` | [FreeOpcUa async-opcua 0.20.0](https://github.com/FreeOpcUa/async-opcua/tree/0.20.0) | Rust 1.99.1 | `common/async-opcua/` |
 | `node-opcua-fronts` | node-opcua `FrontThreadEngine`, the package of `common/node` | Node.js of `common/node` (`--node` first) | `common/node-fronts/` |
 
 From the repository root, run `python -m bench.build` with `--milo`, `--s2opc`
@@ -90,12 +90,9 @@ SDK-specific notes, which a reader of the results should know:
   Encrypted sessions and measured Read/Write/subscription paths are unchanged.
   The source commit, patch, locked dependencies, compiler and binary are
   recorded in build provenance; runtime metadata also identifies the patch.
-  Upstream 0.19.0 checks array Write types but accepts mismatched scalar
-  types. The benchmark always writes Int32 values; this SDK behavior is retained.
-  Its notification queues also set an overflow information bit when replacing
-  a queued value at size one. The shared client accepts Good-severity values
-  with information bits and still rejects Bad/Uncertain status, wrong types
-  and decreasing counters.
+  The shared subscription client accepts Good-severity values with
+  information bits and rejects Bad/Uncertain status, wrong types and
+  decreasing counters.
 - **node-opcua-fronts** is the same node-opcua package as the `node-opcua`
   row, served by `FrontThreadEngine` instead of one `OPCUAServer` thread: the
   main thread is the engine (it owns the compact store and applies every

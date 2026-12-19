@@ -16,7 +16,7 @@ use opcua::types::NodeId;
 use std::{collections::BTreeMap, io::Write, path::PathBuf};
 
 const NAMESPACE: &str = "urn:o6:benchmark:nodes";
-const SDK_VERSION: &str = "0.19.0";
+const SDK_VERSION: &str = "0.20.0";
 
 fn emit(value: serde_json::Value) {
     println!("{value}");
@@ -61,7 +61,6 @@ fn builder(port: u16, security: &str, pki: &std::path::Path) -> Result<ServerBui
     limits.subscriptions.max_monitored_items_per_sub = 1_048_576;
     limits.subscriptions.max_monitored_item_queue_size = 1;
     limits.subscriptions.max_notifications_per_publish = u32::MAX as u64;
-    limits.subscriptions.max_queued_notifications = 0;
     Ok(builder)
 }
 

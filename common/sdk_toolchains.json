@@ -52,9 +52,9 @@
     "runtime": "node, as common/node/toolchain.json"
   },
   "async-opcua": {
-    "sdk": "async-opcua 0.19.0",
+    "sdk": "async-opcua 0.20.0",
     "runtime": "rustc 1.99.1",
-    "commit": "9ad28fc011002398f2e8a95696a50408a14531d9",
+    "commit": "d1ae6f364439a63164145e684c5a6050036748fb",
     "archives": {
       "rustc": {
         "url": "https://static.rust-lang.org/dist/2026-10-15/rustc-1.99.1-x86_64-unknown-linux-gnu.tar.xz",
@@ -77,9 +77,9 @@
         "into": "deps/rust-dist/rustfmt-preview"
       },
       "source": {
-        "url": "https://codeload.github.com/FreeOpcUa/async-opcua/tar.gz/9ad28fc011002398f2e8a95696a50408a14531d9",
+        "url": "https://codeload.github.com/FreeOpcUa/async-opcua/tar.gz/d1ae6f364439a63164145e684c5a6050036748fb",
         "into": "deps/async-opcua-src",
-        "sha256": "cd308a3f57f13515f493126f0a9d46b633781e6cf774e1489c3f366f4a815536"
+        "sha256": "639a120d26930f6b7991b719f640ba2ac40d1322de9c756754d6c7a8ea4d3121"
       }
     }
   }

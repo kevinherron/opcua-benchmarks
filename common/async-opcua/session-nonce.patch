@@ -1,7 +1,7 @@
 diff --git a/async-opcua-server/src/session/manager.rs b/async-opcua-server/src/session/manager.rs
 --- a/async-opcua-server/src/session/manager.rs
 +++ b/async-opcua-server/src/session/manager.rs
-@@ -309,7 +309,11 @@ pub(crate) async fn activate_session(
+@@ -581,7 +581,11 @@ pub(crate) async fn activate_session(
      let security_policy = channel.security_policy();
      let security_mode = channel.security_mode();
      let secure_channel_id = channel.secure_channel_id();
@@ -11,6 +11,6 @@ diff --git a/async-opcua-server/src/session/manager.rs b/async-opcua-server/src/
 +    } else {
 +        security_policy.random_nonce()
 +    };
-     let (endpoint_url, session_nonce, session_lck, info) = {
+     let (endpoint_url, session_nonce, server_cert, server_pkey, session_lck, info) = {
          let mgr = trace_read_lock!(mgr_lck);
          let Some(session_lck) = mgr.find_by_token(&request.request_header.authentication_token)
