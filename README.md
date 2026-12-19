@@ -1,5 +1,117 @@
 # OPC UA benchmarks
 
+Compare OPC UA server throughput, latency, capacity and subscriptions across SDKs.
+
+[![Scalar Read throughput for ten OPC UA server variants with ten open62541 clients on 1, 2, 4 and 8 server cores](docs/throughput-scaling.png)](docs/throughput-scaling.svg)
+
+*Example results under Linux x86-64 emulation on Apple silicon. Each bar shows
+the median of seven samples. The 8-core column uses only the second run.*
+
+[Full-size SVG](docs/throughput-scaling.svg) · [Raw samples (CSV)](docs/throughput-samples.csv) · [Throughput methodology](throughput/README.md#workload)
+
+<details>
+<summary>Reproduce the throughput comparison</summary>
+
+Ten open62541 clients each issued 100 warmup reads followed by 2,000 timed
+asynchronous reads of one Int32, with up to eight requests in flight per
+client and no encryption. One sample covers 20,000 calls across all clients.
+The server's main thread, workers and runtime helpers shared the indicated
+core budget. A dagger (†) and gray bars mark servers that processed requests
+on a single thread in this setup. Background threads can still use other cores.
+
+The measurements used [revision `8b43a89`](https://github.com/o6-automation/opcua-benchmarks/tree/8b43a89a32fd1a043eb606666b0208ed46bcd199)
+in an Ubuntu 24.04 amd64 container on Docker Desktop with 18 virtual CPUs,
+about 8 GB of memory, Python 3.12.3 and GCC 13.3.0. The guest exposed one
+hardware thread per core. The server used the first 1, 2, 4 or 8 CPUs.
+The clients shared CPUs 8–17 throughout. On another host, adjust the
+`taskset` list to select 18 distinct physical cores with readable Linux
+CPU topology. Expect different rates on other hardware or native Linux.
+
+The SDKs were open62541 `bb547bb0`, o6 3.1.2, asyncua 2.2.0, node-opcua
+2.196.0 (both variants), OPC Foundation UA-.NETStandard 2.0.4 (.NET SDK
+10.0.405), Eclipse Milo 1.2.0, gopcua 0.9.5, S2OPC 1.7.4 and async-opcua
+0.20.0. See the [server notes](common/SDK_SERVERS.md#server-behavior)
+for the differences between the two Node variants.
+
+Start in a fresh clone. These setup commands target Ubuntu 24.04.
+
+```sh
+sudo apt-get update
+sudo apt-get install git build-essential cmake libssl-dev python3-venv python3-dev \
+  ca-certificates curl unzip xz-utils pkg-config libclang-dev libxml2-dev \
+  libexpat1-dev libmbedtls-dev zlib1g-dev patch util-linux libicu74 libkrb5-3
+git checkout --detach 8b43a89a32fd1a043eb606666b0208ed46bcd199
+git submodule update --init --recursive
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m bench.build --node --node-opcua-fronts --dotnet --milo --gopcua --s2opc --async-opcua
+```
+
+Use a new database. Include 8 cores in the initial sweep so the client CPU set
+stays the same when repeating just the 8-core measurement.
+
+```sh
+python -m bench.throughput new throughput.db
+python -m bench.throughput config throughput.db pair \
+  open62541:open62541 open62541:o6-python open62541:asyncua \
+  open62541:node-opcua open62541:ua-dotnet open62541:milo open62541:gopcua \
+  open62541:s2opc open62541:async-opcua open62541:node-opcua-fronts
+python -m bench.throughput config throughput.db operation read
+python -m bench.throughput config throughput.db mode async
+python -m bench.throughput config throughput.db payload scalar
+python -m bench.throughput config throughput.db security None
+python -m bench.throughput config throughput.db clients 10
+python -m bench.throughput config throughput.db max_outstanding 8
+python -m bench.throughput config throughput.db warmup 100
+python -m bench.throughput config throughput.db iterations 2000
+python -m bench.throughput config throughput.db server_cores 1 2 4 8
+export BENCH_SAMPLE_TIMEOUT=600
+taskset -c 0-17 python -m bench.throughput sample 7 throughput.db --name multicore-server
+
+python -m bench.throughput config throughput.db server_cores 8
+taskset -c 0-17 python -m bench.throughput sample 7 throughput.db --name eight-core-repeat
+```
+
+The original sweep resumed with `--amend` after standard node-opcua hit
+the memory limit. The second 8-core run used a fresh container and the
+same source versions. The rebuilt open62541 server and Milo JAR differed
+in file hash. Only the second 8-core run appears in the figure and CSV.
+
+To print the plotted medians in thousands of calls per second, select the
+four named runs below. The percentage columns compare the unrounded
+8-core median with the 4-core and 1-core medians, respectively.
+
+```sh
+python - <<'PY'
+import json
+import sqlite3
+from statistics import median
+
+db = sqlite3.connect("file:throughput.db?mode=ro", uri=True)
+names = ["multicore-server", "multicore-server [2 cores]",
+         "multicore-server [4 cores]", "eight-core-repeat"]
+rates = {}
+for name in names:
+    query = "SELECT config_key, value FROM results WHERE suite='throughput' AND name=?"
+    for config, value in db.execute(query, (name,)):
+        server = json.loads(config)["pair"].split(":")[1]
+        samples = json.loads(value)["runs"]
+        assert len(samples) == 7, (server, name)
+        rates.setdefault(server, {})[name] = median(r["ops_per_second"] for r in samples)
+assert len(rates) == 10
+print("Server", "1 core", "2 cores", "4 cores", "8 cores", "8 vs 4", "8 vs 1", sep="\t")
+for server, row in sorted(rates.items(), key=lambda item: -item[1][names[-1]]):
+    values = [row[name] for name in names]
+    print(server, *(f"{v / 1000:.1f}" for v in values),
+          *(f"{values[-1] / base - 1:+.1%}" for base in (values[2], values[0])), sep="\t")
+PY
+```
+
+</details>
+
+## Benchmark suites
+
 Benchmarks for open62541, o6\Python, asyncua, OPC Foundation UA-.NETStandard,
 node-opcua, and Eclipse Milo, plus the S2OPC, gopcua and async-opcua (Rust) servers.
 Configuration, measurements, and HTML reports are stored in SQLite.
