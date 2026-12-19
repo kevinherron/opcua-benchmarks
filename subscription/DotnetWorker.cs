@@ -105,13 +105,14 @@ public sealed class CounterNodes : AsyncCustomNodeManager
 
 }
 
-public sealed class CounterServer(int count) : StandardServer(Security.Telemetry)
+public sealed class CounterServer : StandardServer
 {
     public CounterNodes? Nodes { get; private set; }
-    protected override IMasterNodeManager CreateMasterNodeManager(IServerInternal server, ApplicationConfiguration config)
+
+    public CounterServer(int count) : base(Security.Telemetry)
     {
-        Nodes = new CounterNodes(server, config, count);
-        return new MasterNodeManager(server, config, null, Nodes);
+        AddNodeManager(new BenchmarkNodeManagerFactory(
+            (server, config) => Nodes = new CounterNodes(server, config, count)));
     }
 }
 

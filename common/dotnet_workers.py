@@ -27,8 +27,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "common/dotnet"
 OUTPUT = SOURCE / "build"
-DOTNET = ROOT / "deps/dotnet/dotnet"
 PINS = json.loads((SOURCE / "toolchain.json").read_text())
+# A new global.json pin cannot run the previous local SDK to upgrade itself.
+DOTNET = ROOT / "deps/dotnet" / PINS["sdk"] / "dotnet"
 BUILD_INSTRUCTION = "Run python3 -m bench.build --dotnet."
 
 
