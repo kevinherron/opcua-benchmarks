@@ -40,5 +40,9 @@ The effective limit is recorded in both `ua_dotnet.throughput_capacity` and
 unrecorded queue policy for existing .NET samples. The `server_limits` profile
 keeps the SDK default; throughput results describe the configured server.
 
+After building the workers, run
+`BENCH_NATIVE_LIVE=1 BENCH_DOTNET_LIVE=1 python -m pytest tests/test_native_live.py`
+to exercise both .NET servers with the native clients on Linux.
+
 Build the contract and clock test helper separately with
 `deps/dotnet/10.0.405/dotnet build tests/dotnet/Benchmark.Tests.csproj -c Release -o tests/dotnet/build`.
