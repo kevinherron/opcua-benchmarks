@@ -15,7 +15,7 @@
 #    Copyright 2026 (c) o6 Automation GmbH (Author: Daniel Opitz)
 
 # Measured Python stacks and array payloads.
-o6==2.0.1
+o6==3.1.2
 asyncua==2.0.1
 numpy==2.4.6; python_version == "3.11"
 numpy==2.5.1; python_version >= "3.12"

@@ -61,7 +61,7 @@ Set `max_values` to zero to disable that reduction. Reports show calls/s and
 payload MB/s; payload bytes exclude protocol and transport overhead.
 
 `sync` has one outstanding request. `async` uses the configured pipeline depth.
-The pinned o6 2.0.1 client supports up to 32 outstanding requests.
+The o6 client sets `maxAsyncServiceCalls` to the configured pipeline depth.
 Node's sequential mode still uses asynchronous I/O. Encrypted cases use
 Basic256Sha256 SignAndEncrypt and temporary self-signed certificates generated
 with `cryptography`, with explicit peer trust.
