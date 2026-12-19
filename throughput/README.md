@@ -1,11 +1,12 @@
 # Throughput
 
 Measures Read/Write service throughput with separate client and server processes.
-Supported implementations are `open62541`, `o6-python`, `asyncua`, `ua-dotnet`, and
-`node-opcua`. The direct asyncua/o6 pairings are excluded. Node and .NET require
-[optional builds](../README.md#setup).
+Supported implementations are `open62541`, `o6-python`, `asyncua`, `ua-dotnet`,
+`node-opcua`, and `milo`. The pairs `asyncua:o6-python` and `o6-python:asyncua`
+are excluded. Node, .NET, and Milo require [optional builds](../README.md#setup).
 The [server-only SDKs](../common/SDK_SERVERS.md), including Rust's `async-opcua`,
-can be paired with any supported client, for example `open62541:async-opcua`.
+can be paired with any supported client, for example `open62541:async-opcua` or
+`milo:async-opcua`.
 
 ```sh
 python -m bench.throughput new bench.db
@@ -20,6 +21,21 @@ Inspect all settings with `python -m bench.throughput config bench.db --help`.
 The matrix combines `pair`, `operation`, `mode`, `clients`, `security`, and
 `payload`. Use `--amend` to top up a saved run and `--skip-failed` to leave its
 failed cells untouched. Changing measurement settings requires a new run name.
+
+## Python read callbacks
+
+Any client can opt into the `o6-python-callback` server. It calls a synchronous
+Python getter for each scalar read. To measure the cost of the getter, use the
+same client with both `o6-python` and `o6-python-callback`.
+
+```sh
+python -m bench.throughput config bench.db pair milo:o6-python milo:o6-python-callback
+python -m bench.throughput config bench.db operation read
+python -m bench.throughput config bench.db payload scalar
+```
+
+The matrix applies the same operations and payloads to every pair. Run writes,
+batches, and arrays separately without the callback server.
 
 ## Workload
 
@@ -44,7 +60,8 @@ calls = min(iterations, max(min_service_calls, max_values // values_per_call))
 Set `max_values` to zero to disable that reduction. Reports show calls/s and
 payload MB/s; payload bytes exclude protocol and transport overhead.
 
-`sync` has one outstanding request; `async` uses the configured pipeline depth.
+`sync` has one outstanding request. `async` uses the configured pipeline depth.
+The pinned o6 2.0.1 client supports up to 32 outstanding requests.
 Node's sequential mode still uses asynchronous I/O. Encrypted cases use
 Basic256Sha256 SignAndEncrypt and temporary self-signed certificates generated
 with `cryptography`, with explicit peer trust.

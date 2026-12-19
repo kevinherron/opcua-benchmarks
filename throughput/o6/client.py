@@ -481,11 +481,7 @@ def run_sync(options: Options) -> None:
 async def run_async(options: Options) -> None:
     client = o6.Client(options.endpoint, **client_options(options))
     client.config.timeout = REQUEST_TIMEOUT_MS
-    # Admit exactly the pipeline depth this run was asked for. Left at its
-    # default the client refuses the call past its limit with
-    # BadTooManyOperations, which would measure that refusal rather than the
-    # server; the assignment has to happen before connecting. The fix is now
-    # shared with the open62541 C client (common/contract.{h,py}).
+    # Apply the native async limit before connecting when the SDK supports it.
     configure_client(client, options.max_outstanding)
     async with client:
         operation = async_operation(client, options)

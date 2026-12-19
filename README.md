@@ -1,7 +1,7 @@
 # OPC UA benchmarks
 
 Benchmarks for open62541, o6\Python, asyncua, OPC Foundation UA-.NETStandard,
-and node-opcua, plus the Eclipse Milo, S2OPC, gopcua and async-opcua (Rust) servers.
+node-opcua, and Eclipse Milo, plus the S2OPC, gopcua and async-opcua (Rust) servers.
 Configuration, measurements, and HTML reports are stored in SQLite.
 
 | Suite | Measures |
@@ -130,6 +130,10 @@ Shared regression tests run with `python -m pytest tests` after installing
 `pytest`. Build the native workers first, then use
 `BENCH_NATIVE_LIVE=1 python -m pytest tests/test_native_live.py` for live checks
 across all four suites, including encrypted throughput and subscription clocks.
+After building Milo with `python -m bench.build --milo`, run
+`BENCH_MILO_LIVE=1 python -m pytest tests/test_milo_throughput.py` to check
+plaintext and encrypted reads, Python callbacks, and 4K reads under a 256 MiB
+client heap limit.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the DCO sign-off requirement and
 additional contributor license grant to o6 Automation GmbH.

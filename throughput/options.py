@@ -40,16 +40,24 @@ _DEFAULT_PAIRS: frozenset[tuple[str, str]] = frozenset(
         ("asyncua", "asyncua"),
     }
 )
-_ALL_PAIRS = _DEFAULT_PAIRS | {("open62541", "o6-python-callback")} | frozenset(
-    (client, server)
-    for client in ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua")
-    for server in ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua")
-    if {"ua-dotnet", "node-opcua"}.intersection((client, server))
-) | frozenset(
-    # The optional server-only SDKs (common/sdk_workers.py), against every client.
-    (client, server)
-    for client in ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua")
-    for server in ("milo", "s2opc", "gopcua", "node-opcua-fronts", "async-opcua")
+_FULL_IMPLEMENTATIONS: tuple[str, ...] = ("open62541", "o6-python", "asyncua", "ua-dotnet", "node-opcua", "milo")
+_SERVER_ONLY_IMPLEMENTATIONS: tuple[str, ...] = (
+    "o6-python-callback", "s2opc", "gopcua", "node-opcua-fronts", "async-opcua",
+)
+_ALL_PAIRS = (
+    _DEFAULT_PAIRS
+    | frozenset(
+        (client, server)
+        for client in _FULL_IMPLEMENTATIONS
+        for server in _FULL_IMPLEMENTATIONS
+        if {"ua-dotnet", "node-opcua", "milo"}.intersection((client, server))
+    )
+    | frozenset(
+        # Every client can target the callback server or an optional server-only SDK.
+        (client, server)
+        for client in _FULL_IMPLEMENTATIONS
+        for server in _SERVER_ONLY_IMPLEMENTATIONS
+    )
 )
 _SECURITY_POLICIES: tuple[str, ...] = ("None", "Basic256Sha256")
 _PAIR_STRINGS: tuple[str, ...] = tuple(sorted(f"{client}:{server}" for client, server in _ALL_PAIRS))
@@ -73,10 +81,10 @@ OPTIONS: dict[str, ConfigOption] = {
         help=(
             "Client/server pairings to measure, as 'client:server' strings. The first "
             "element is the client implementation, the second the server. "
-            "Implementations: open62541, o6-python, asyncua, ua-dotnet and node-opcua (opt-in), plus the "
-            "server-only milo, s2opc, gopcua, node-opcua-fronts and async-opcua (opt-in, as the second element). "
-            "Use open62541:o6-python-callback for scalar reads through a Python getter. The supported choices are the "
-            "whole matrix; defaults retain the seven C/Python pairs. A 'client:server' "
+            "Implementations: open62541, o6-python, asyncua, ua-dotnet, node-opcua and milo (opt-in), plus the "
+            "server-only s2opc, gopcua, node-opcua-fronts and async-opcua (opt-in, as the second element). "
+            "Any client can opt into o6-python-callback as the server for scalar reads only. "
+            "The seven C/Python pairs remain the defaults. A 'client:server' "
             "combination that is not listed here is not part of the comparison."
         ),
     ),
@@ -187,9 +195,8 @@ OPTIONS: dict[str, ConfigOption] = {
         default=32,
         coerce=uniform(whole_number(1)),
         help=(
-            "Async pipeline depth: the most in-flight requests per client before "
-            "awaiting (used in 'async' mode only). Every client raises its own "
-            "outstanding-call limit to this, so the depth measured is the depth asked for."
+            "Maximum number of in-flight requests per client in async mode. "
+            "Workers also set the SDK's outstanding-call limit where supported."
         ),
     ),
     "max_values": ConfigOption(
