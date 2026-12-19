@@ -165,7 +165,7 @@ async def serve(args, emit, *, callback_driven=True):
             for i in range(args.items)
         ]
 
-        # asyncua 2.0.1 notifies on writes; it does not periodically sample read
+        # asyncua 2.2.0 notifies on writes and does not periodically sample read
         # callbacks. Keep its producer, and disclose this exception in reports.
         async def write(node, value):
             await node.write_value(ua.Variant(value, ua.VariantType.UInt64))
